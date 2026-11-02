@@ -14,8 +14,21 @@ import random, argparse
 SOCKET_TIMEOUT = 35 # seconds without any data from the RCT before the connection is dropped
 SKIP_REPORT_INTERVAL = 60 # seconds, parser errors are summarized instead of logged one by one
 
+def write_dump(dump, data: bytes):
+    """Appends one received chunk as record (time as float64, length as uint32, data), to be replayed with --replay."""
+    dump.write(struct.pack('>dI', time.time(), len(data)) + data)
+    dump.flush()
+
+def read_dump(path: str) -> List:
+    chunks = []
+    with open(path, 'rb') as f:
+        while header := f.read(12):
+            _, length = struct.unpack('>dI', header)
+            chunks.append(f.read(length))
+    return chunks
+
 class SocketThread(threading.Thread):
-    def __init__(self, host: string, port: int, receive_queue: Queue, requested_frames : List) -> None:
+    def __init__(self, host: string, port: int, receive_queue: Queue, requested_frames : List, dump = None) -> None:
         super().__init__(group=None, target=self.worker, name="SocketThread", daemon=False)
         self.alive = threading.Event()
         self.alive.set()
@@ -23,6 +36,7 @@ class SocketThread(threading.Thread):
         self.port = port
         self.receive_queue = receive_queue
         self.requested_frames = requested_frames
+        self.dump = dump # optional binary file, see write_dump()
         self.connection = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.selector = selectors.DefaultSelector()
         logging.info(f"{self.name} created")
@@ -55,6 +69,8 @@ class SocketThread(threading.Thread):
         if mask & selectors.EVENT_READ:
             if data := connection.recv(4096):
                 logging.debug(f"{self.name} read {len(data)} bytes")
+                if self.dump:
+                    write_dump(self.dump, data)
                 self.receive_queue.put(data)
             else:
                 raise ConnectionAbortedError("connection closed by peer")
@@ -252,7 +268,7 @@ class LogSinkThread(threading.Thread):
         threading.Thread.join(self, timeout)
 
 class RctParser:
-    def __init__(self, hostRCT: str, hostMQTT: str, base_topic : str, portRCT: int = 8899, portMQTT: int = 1883, dry_run: bool = False, sample: bool = False):
+    def __init__(self, hostRCT: str, hostMQTT: str, base_topic : str, portRCT: int = 8899, portMQTT: int = 1883, dry_run: bool = False, sample: bool = False, dump_file: str = None, replay_chunks: List = None):
         # call parameters
         assert hostRCT, "hostRCT may not be empty"
         assert hostMQTT, "hostMQTT may not be empty"
@@ -263,7 +279,9 @@ class RctParser:
         self.portMQTT = portMQTT
         self.base_topic = base_topic
         self.dry_run = dry_run # log values instead of publishing them to MQTT
-        self.sample = sample # parse built-in sample data instead of connecting to the RCT, exits when done
+        self.sample = sample # parse sample data instead of connecting to the RCT, exits when done
+        self.replay_chunks = replay_chunks # chunks from a --dump file to use instead of the built-in sample
+        self.dump = open(dump_file, 'ab') if dump_file else None # raw received data for later analysis
 
         # inter thread communication
         self.requested_frames = []
@@ -296,16 +314,18 @@ class RctParser:
         for thread in (self.socket_thread, self.parser_thread, self.mqtt_thread):
             if thread:
                 thread.join()
+        if self.dump:
+            self.dump.close()
 
     def inject_sample_data(self):
         exampleData = b'\x00+\x05\x14y$\xab\xd90065B4000000\x00\x00\x00\x00s\x83\x00+\x05\x08K\xc0\xf9tF\x19\xc0\x00\x93\xa1\x00+\x05\x08q\xe1\x0bQB\\l\xe6Z\xde\x00+\x05\x08n\x1c[xB\\\x84F\x87\x97\x00+\x05\x08\xb9\x92\x8cQB]\x13\xcb\xd5O\x00+\x05\x08$\x15\x0b\x85\x00\x00\x00\x00\xf2J\x00+\x05\x08\xdb--i\xaeC%\x81=\xcb\x17\x00+\x05\x08!\x96\x1bX=qD\x80oD\x00+\x05\x08\n\xfd\xd6\xcf=3\xd8z\xeb\x85\x00+\x05\x08\xc0\xdf)x\x00\x00\x00\x00\xa8!\x00+\x05\x08Os]\x10A\xf6\xa1\xad@\x18\x00+\x05\x08\xdf\ns\\\x00\x00\x00\x00\x03\xba\x00+\x05\x08\x1e_\xcap\x00\x00\x00\x00\xec\xd9\x00+\x05\x088\x1b\x8b\xf9\x00\x00\x00\x00\xaeL\x00+\x05\x08Up@\x1bEX\x84\x0b\xcc9\x00+\x05\x08\xa9\x038\x80E,M\xabS\xa5\x00+\x05\x08e\xee\xd1\x1bB\x02\x00\x00\x01\xfe\x00+\x05\x1c\x16\xa1\xf8D\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xb1\t\x00+\x05\x08@\x0f\x01[\x00\x00\x00\x00\xca\xe2\x00+\x05\x08\x95\x990\xbf?\x00\x00\x00\xa9?\x00+\x05\x08\x90*\xfa\xfb\x00\x00\x00\x00\x93,\x00+\x05\x08\xb2\x989]C\x9f\xb1\xfa\xa0e\x00+\x05\x08[\xb8\x07ZC\x9e\x8f3v\x97\x00+\x05\x08\xdb\x11\x85[B\xa7\xc3A\xab\x10\x00+\x05\x08\x0c\xb5\xd2\x1bB\xaa(/\xf4\xe8\x00+\x05\x08\xa5\x9c\x84(\x00\x00\x00\x00\xd2\x10\x00+\x05\x08\x7f\x81=s\x00\x00\x00\x00\xe2{\x00+\x05\x08\xf4s\xbc^F\x19\xc0\x00\xbc\xc3\x00+\x05\x08D\xd4\xc53\xc9\x95\x13\x8f\x89\xf3\x00+\x05\x08b\xfb\xe7\xdcG\'[\xb6\xba\x10\x00+\x05\x08\x1a\xc8z\xa0D\x88\x9f\xdb\xeei\x00+\x05\x08\xef\xf4\xb57I\x0e\xf7\x0cS\xb4\x00+\x05\x08\x89\xee>\xb5>z\xab`\x1aK\x00+\x05\x08e\x0c\x1e\xd7>z\x97\xd1\x9c\x90\x00+\x05\x08\x92\xbch-+>\x80\xb4\xfbj\x7f\x00+\x05\x08\xcf\x050\x85Cg\xa1\xdb0k\x00+\x05\x08T\xb4hNCg\xcey@\xc9\x00+\x05\x08%E\xe2--Ce\xd3\x9bC\xe0\x00+\x05\x08\x91a|XDh\x13\x8a/\x0e\x00+\x05\x08\x1cJf_BG\xe7\\\xa3\xb0\x00+\x05\x08\xfcrJ\x9eIY\xc5l\xae\x01\x00+\x05\x08h\xee\xfd=I]\xb4\xf5\xad\xd3\x00+\x05\x08\xb1\xefg\xceI\xd7T4\xc68\x00+\x05\x08\xbdU\x90_Gi.\xee\xc9\x92\x00+\x05\x08*\xe7\x03\xf2F\xec\x0cl "\x00+\x05\x08\xfb\xf3\xce\x97F\xef\xbe\x17\x83\x92\x00+\x05\x08\xb9\xa0&\xf9\x00\x00\x00\x00\x02.\x00+\x05\x08<\x87\xc4\xf5\xc7/D\x19A\x9e\x00+\x05\x08\x86}\xef}D\x91\xd5\xf5\xd5\\\x00+\x05\x08/<\x1d}Fy\xe5\x8e[\\\x00+\x05\x08\xe9\xbb\xf6\xe4\x00\x00\x00\x004\x8a\x00+\x05\x08\xf7\x9dA\xd9A\xfeI:\x86\xb3'
-        self.receive_queue.put(exampleData)
+        # blocking put, the ParserThread has to be running to drain the queue
+        for chunk in (self.replay_chunks or [exampleData]):
+            self.receive_queue.put(chunk)
 
     def check_threads(self):
         if self.sample:
-            if self.socket_thread is None and not self.sample_injected:
-                self.sample_injected = True
-                self.inject_sample_data()
+            pass
         elif self.socket_thread:
             if self.socket_thread.is_alive() == False:
                 logging.info("SocketThread died")
@@ -318,7 +338,7 @@ class RctParser:
                 time.sleep(10)
         else:
             logging.info("Create new SocketThread")
-            self.socket_thread = SocketThread(host=self.hostRCT, port=self.portRCT, receive_queue=self.receive_queue, requested_frames=self.requested_frames.copy())
+            self.socket_thread = SocketThread(host=self.hostRCT, port=self.portRCT, receive_queue=self.receive_queue, requested_frames=self.requested_frames.copy(), dump=self.dump)
             self.socket_thread.start()
 
         if self.parser_thread:
@@ -345,6 +365,10 @@ class RctParser:
                 self.mqtt_thread = MQTTThread(result_queue=self.result_queue, host=self.hostMQTT, port=self.portMQTT, base_topic=self.base_topic)
             self.mqtt_thread.start()
 
+        if self.sample and not self.sample_injected:
+            self.sample_injected = True
+            self.inject_sample_data()
+
     def request_frame(self, frame_name : str):
         try:
             oid = REGISTRY.get_by_name(frame_name)
@@ -363,13 +387,17 @@ def main():
     args.add_argument("--base-topic", default="devices/rctPower/")
     args.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"], help="default: WARNING, INFO with --dry-run/--sample")
     args.add_argument("--dry-run", action="store_true", help="connect to the RCT but only log the values instead of publishing to MQTT")
+    args.add_argument("--dump", metavar="FILE", help="additionally write the raw received data to FILE (for --replay)")
+    args.add_argument("--replay", metavar="FILE", help="parse a file written by --dump instead of connecting to the RCT (implies --sample)")
     args.add_argument("--sample", action="store_true", help="parse built-in sample data (implies --dry-run, no network access) and exit")
     args = args.parse_args()
-    dry_run = args.dry_run or args.sample
+    sample = args.sample or bool(args.replay)
+    dry_run = args.dry_run or sample
     level = args.log_level or ("INFO" if dry_run else "WARNING")
     logging.basicConfig(format='%(asctime)s %(levelname)-3s [%(filename)s:%(lineno)d] %(message)s', level=level)
     parser = RctParser(hostRCT = args.rct_host, hostMQTT = args.mqtt_host, base_topic = args.base_topic,
-                       portRCT = args.rct_port, portMQTT = args.mqtt_port, dry_run = dry_run, sample = args.sample)
+                       portRCT = args.rct_port, portMQTT = args.mqtt_port, dry_run = dry_run, sample = sample,
+                       dump_file = args.dump, replay_chunks = read_dump(args.replay) if args.replay else None)
 
     parser.request_frame("g_sync.p_acc_lp")         # Battery power [W]
     parser.request_frame("g_sync.p_ac_sum_lp")      # AC power [W]
