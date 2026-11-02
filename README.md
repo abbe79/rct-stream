@@ -40,6 +40,15 @@ Falls `python3 -m venv` ohne pip arbeitet (fehlendes ensurepip):
 
 Danach den Task bzw. das Skript neu starten.
 
+## Lokal testen (ohne MQTT)
+
+    .venv/bin/python rct.py --sample      # eingebaute Beispieldaten parsen, kein Netzwerk, beendet sich selbst
+    .venv/bin/python rct.py --dry-run     # echte Verbindung zum RCT, Werte werden nur geloggt statt per MQTT gesendet
+    .venv/bin/python -m unittest discover -s tests
+
+Weitere Optionen: `--rct-host`, `--mqtt-host`, `--base-topic`, `--log-level` (siehe `--help`).
+Ohne Argumente verhält sich das Skript wie bisher (Log-Level WARNING, Veröffentlichung per MQTT).
+
 ## Hinweise
 
 - `paho-mqtt<2` ist Pflicht: `rct.py` nutzt `mqtt_client.Client(name)`, ab
