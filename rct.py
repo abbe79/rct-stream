@@ -106,6 +106,7 @@ class ParserThread(threading.Thread):
         self.unknown_ids = set()
         self.skipped_frames = 0
         self.skipped_reason = ''
+        self.dropped_values = 0
         self.last_skip_report = time.monotonic()
         logging.info(f"{self.name} created")
 
@@ -148,6 +149,9 @@ class ParserThread(threading.Thread):
         if self.skipped_frames:
             logging.warning(f"{self.name} skipped {self.skipped_frames} broken frames in the last {int(now - self.last_skip_report)}s, last reason: {self.skipped_reason}")
             self.skipped_frames = 0
+        if self.dropped_values:
+            logging.warning(f"{self.name} result queue full, dropped {self.dropped_values} values in the last {int(now - self.last_skip_report)}s")
+            self.dropped_values = 0
         self.last_skip_report = now
 
     def fill_buffer(self):
@@ -197,13 +201,15 @@ class ParserThread(threading.Thread):
             else:
                 logging.debug(f"{self.name} could not decode frame '{self.receive_frame}', exception is {ex}")
         except queue.Full:
-            logging.warning(f"{self.name} result queue full, dropping value for id {self.receive_frame.id:#x}")
+            self.dropped_values += 1
+            logging.debug(f"{self.name} result queue full, dropping value for id {self.receive_frame.id:#x}")
     
     def join(self, timeout=None):
         self.alive.clear()
         threading.Thread.join(self, timeout)
 
 class MQTTThread(threading.Thread):
+    last_warning = float('-inf') # shared by all instances, the thread is recreated on every failure
     def __init__(self, result_queue: Queue, host : string, port : int = 1883, base_topic : string = "devices/rctPower/") -> None:
         super().__init__(group=None, target=self.worker, name="MQTTThread", daemon=False)
         self.alive = threading.Event()
@@ -245,7 +251,13 @@ class MQTTThread(threading.Thread):
                     logging.warning(f"{self.name} error publishing '{self.base_topic}{topic}' '{data}': {ex}")
         except (OSError, TimeoutError, socket.timeout) as ex:
             # OSError also covers ConnectionRefusedError while the broker restarts
-            logging.warning(f"{self.name} exception: {ex}")
+            # retries every few seconds while the broker is down: warn once per report interval only
+            now = time.monotonic()
+            if now - MQTTThread.last_warning >= SKIP_REPORT_INTERVAL:
+                MQTTThread.last_warning = now
+                logging.warning(f"{self.name} exception: {ex} (retrying every {MQTT_RETRY_DELAY}s, further errors are only logged at debug level)")
+            else:
+                logging.debug(f"{self.name} exception: {ex}")
             self.failed = True
         finally:
             logging.info(f"{self.name} shutting down")
