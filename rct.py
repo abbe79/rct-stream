@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-import queue, rctclient
-import string, struct, socket, logging, time, selectors, threading, sys
+import queue
+import struct, socket, logging, time, selectors, threading, sys
 from queue import Empty, Queue
 from typing import List
-from rctclient.frame import ReceiveFrame, SendFrame, make_frame
+from rctclient.frame import ReceiveFrame, make_frame
 from rctclient.utils import decode_value
-from rctclient.types import Command
 from rctclient.registry import REGISTRY
 from rctclient.exceptions import RctClientException, FrameCRCMismatch, FrameLengthExceeded, InvalidCommand
 from paho.mqtt import client as mqtt_client
@@ -13,6 +12,7 @@ import random, argparse
 
 SOCKET_TIMEOUT = 35 # seconds without any data from the RCT before the connection is dropped
 MQTT_RETRY_DELAY = 5 # seconds to wait before reconnecting to the MQTT broker after a failure
+SOCKET_RETRY_DELAY = 10 # seconds to wait before reconnecting to the RCT, to avoid DOSing the hardware
 SKIP_REPORT_INTERVAL = 60 # seconds, parser errors are summarized instead of logged one by one
 
 def write_dump(dump, data: bytes):
@@ -28,11 +28,26 @@ def read_dump(path: str) -> List:
             chunks.append(f.read(length))
     return chunks
 
-class SocketThread(threading.Thread):
-    def __init__(self, host: string, port: int, receive_queue: Queue, requested_frames : List, dump = None) -> None:
-        super().__init__(group=None, target=self.worker, name="SocketThread", daemon=False)
+class WorkerThread(threading.Thread):
+    """Thread with a stop flag (alive) that join() clears, so it can be stopped from outside."""
+    def __init__(self, name: str) -> None:
+        super().__init__(group=None, target=self.worker, name=name, daemon=False)
         self.alive = threading.Event()
         self.alive.set()
+        self.stopping = threading.Event()
+
+    def pause(self, seconds: float):
+        """Sleeps, but returns early when the thread is asked to stop."""
+        self.stopping.wait(seconds)
+
+    def join(self, timeout=None):
+        self.stopping.set()
+        self.alive.clear()
+        threading.Thread.join(self, timeout)
+
+class SocketThread(WorkerThread):
+    def __init__(self, host: str, port: int, receive_queue: Queue, requested_frames : List, dump = None) -> None:
+        super().__init__("SocketThread")
         self.host = host
         self.port = port
         self.receive_queue = receive_queue
@@ -65,6 +80,7 @@ class SocketThread(threading.Thread):
             self.alive.clear()
             self.connection.close()
             self.selector.close()
+            self.pause(SOCKET_RETRY_DELAY)
 
     def selector_callback(self, connection, mask):
         if mask & selectors.EVENT_READ:
@@ -85,18 +101,9 @@ class SocketThread(threading.Thread):
             self.selector.unregister(fileobj = connection)
             self.selector.register(fileobj = connection, events = selectors.EVENT_READ, data = self.selector_callback)
 
-    def write(self, connection, mask):
-        logging.info("ready to write")
-
-    def join(self, timeout=None):
-        self.alive.clear()
-        threading.Thread.join(self, timeout)
-
-class ParserThread(threading.Thread):
+class ParserThread(WorkerThread):
     def __init__(self, receive_queue: Queue, result_queue: Queue) -> None:
-        super().__init__(group=None, target=self.worker, name="ParserThread", daemon=False)
-        self.alive = threading.Event()
-        self.alive.set()
+        super().__init__("ParserThread")
         self.receive_queue = receive_queue
         self.result_queue = result_queue
         self.receive_frame = ReceiveFrame()
@@ -204,16 +211,10 @@ class ParserThread(threading.Thread):
             self.dropped_values += 1
             logging.debug(f"{self.name} result queue full, dropping value for id {self.receive_frame.id:#x}")
     
-    def join(self, timeout=None):
-        self.alive.clear()
-        threading.Thread.join(self, timeout)
-
-class MQTTThread(threading.Thread):
+class MQTTThread(WorkerThread):
     last_warning = float('-inf') # shared by all instances, the thread is recreated on every failure
-    def __init__(self, result_queue: Queue, host : string, port : int = 1883, base_topic : string = "devices/rctPower/") -> None:
-        super().__init__(group=None, target=self.worker, name="MQTTThread", daemon=False)
-        self.alive = threading.Event()
-        self.alive.set()
+    def __init__(self, result_queue: Queue, host : str, port : int = 1883, base_topic : str = "devices/rctPower/") -> None:
+        super().__init__("MQTTThread")
         self.result_queue = result_queue
         self.host = host
         self.port = port
@@ -282,18 +283,12 @@ class MQTTThread(threading.Thread):
                 pass
             if self.failed:
                 # the main loop recreates this thread, give the broker time to come back
-                time.sleep(MQTT_RETRY_DELAY)
+                self.pause(MQTT_RETRY_DELAY)
 
-    def join(self, timeout=None):
-        self.alive.clear()
-        threading.Thread.join(self, timeout)
-
-class LogSinkThread(threading.Thread):
+class LogSinkThread(WorkerThread):
     """Dry-run replacement for MQTTThread: logs what would be published, without connecting to a broker."""
     def __init__(self, result_queue: Queue, base_topic : str = "devices/rctPower/") -> None:
-        super().__init__(group=None, target=self.worker, name="LogSinkThread", daemon=False)
-        self.alive = threading.Event()
-        self.alive.set()
+        super().__init__("LogSinkThread")
         self.result_queue = result_queue
         self.base_topic = base_topic
         logging.info(f"{self.name} created")
@@ -307,10 +302,6 @@ class LogSinkThread(threading.Thread):
             except Empty:
                 pass
         logging.info(f"{self.name} shutting down")
-
-    def join(self, timeout=None):
-        self.alive.clear()
-        threading.Thread.join(self, timeout)
 
 class RctParser:
     def __init__(self, hostRCT: str, hostMQTT: str, base_topic : str, portRCT: int = 8899, portMQTT: int = 1883, dry_run: bool = False, sample: bool = False, dump_file: str = None, replay_chunks: List = None):
@@ -379,8 +370,6 @@ class RctParser:
                 # the next connection starts with a fresh frame, don't glue it to the rest of the old one
                 if self.parser_thread:
                     self.parser_thread.request_reset()
-                # sleep some time to avoid DOSing the RCT hardware
-                time.sleep(10)
         else:
             logging.info("Create new SocketThread")
             self.socket_thread = SocketThread(host=self.hostRCT, port=self.portRCT, receive_queue=self.receive_queue, requested_frames=self.requested_frames.copy(), dump=self.dump)
