@@ -228,12 +228,26 @@ class MQTTThread(threading.Thread):
             self.failed = True
             self.alive.clear()
 
+    def discard_stale_values(self):
+        """Values queued while the broker was away are outdated, openHAB should only see current ones."""
+        discarded = 0
+        try:
+            while True:
+                self.result_queue.get_nowait()
+                self.result_queue.task_done()
+                discarded += 1
+        except Empty:
+            pass
+        if discarded:
+            logging.info(f"{self.name} discarded {discarded} stale values queued before the connection was established")
+
     def worker(self):
         self.client = mqtt_client.Client(f'python-rct-py-{random.randint(0, 1000)}')
         self.client.on_disconnect = self.on_disconnect
         logging.info(f"{self.name} connecting to broker at {self.host}:{self.port}")
         try:
             self.client.connect(self.host, self.port)
+            self.discard_stale_values()
             logging.info(f"{self.name} connected to broker, ready to publish data")
             while self.alive.is_set():
                 self.client.loop()
