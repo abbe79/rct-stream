@@ -12,6 +12,7 @@ from paho.mqtt import client as mqtt_client
 import random, argparse
 
 SOCKET_TIMEOUT = 35 # seconds without any data from the RCT before the connection is dropped
+MQTT_RETRY_DELAY = 5 # seconds to wait before reconnecting to the MQTT broker after a failure
 SKIP_REPORT_INTERVAL = 60 # seconds, parser errors are summarized instead of logged one by one
 
 def write_dump(dump, data: bytes):
@@ -211,33 +212,51 @@ class MQTTThread(threading.Thread):
         self.host = host
         self.port = port
         self.base_topic = base_topic
+        self.failed = False
         logging.info(f"{self.name} created")
+
+    def on_disconnect(self, client, userdata, rc):
+        # paho keeps is_connected() True after the broker went away, so this callback is the only reliable signal
+        if self.alive.is_set():
+            logging.warning(f"{self.name} lost connection to broker (rc={rc})")
+            self.failed = True
+            self.alive.clear()
 
     def worker(self):
         self.client = mqtt_client.Client(f'python-rct-py-{random.randint(0, 1000)}')
+        self.client.on_disconnect = self.on_disconnect
         logging.info(f"{self.name} connecting to broker at {self.host}:{self.port}")
         try:
             self.client.connect(self.host, self.port)
             logging.info(f"{self.name} connected to broker, ready to publish data")
             while self.alive.is_set():
                 self.client.loop()
-                if not self.client.is_connected():
-                    raise TimeoutError(f"{self.name} MQTT disconnected") # TODO: does not work
 
                 try:
                     topic, data = self.result_queue.get(block=True, timeout=1)
                     self.result_queue.task_done()
                     logging.debug(f"{self.name} publishing '{self.base_topic}{topic}' '{data}'")
-                    self.client.publish(f"{self.base_topic}{topic}",f"{data}")
+                    info = self.client.publish(f"{self.base_topic}{topic}",f"{data}")
+                    if info.rc != mqtt_client.MQTT_ERR_SUCCESS:
+                        raise ConnectionError(f"publish failed with rc={info.rc}")
                 except Empty:
                     pass
                 except ValueError as ex:
                     logging.warning(f"{self.name} error publishing '{self.base_topic}{topic}' '{data}': {ex}")
-        except (TimeoutError, socket.timeout) as ex:
+        except (OSError, TimeoutError, socket.timeout) as ex:
+            # OSError also covers ConnectionRefusedError while the broker restarts
             logging.warning(f"{self.name} exception: {ex}")
+            self.failed = True
         finally:
             logging.info(f"{self.name} shutting down")
             self.alive.clear()
+            try:
+                self.client.disconnect()
+            except OSError:
+                pass
+            if self.failed:
+                # the main loop recreates this thread, give the broker time to come back
+                time.sleep(MQTT_RETRY_DELAY)
 
     def join(self, timeout=None):
         self.alive.clear()
