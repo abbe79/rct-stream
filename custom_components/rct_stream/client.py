@@ -102,6 +102,8 @@ class RctClient:
         async with asyncio.timeout(CONNECT_TIMEOUT):
             reader, writer = await asyncio.open_connection(self.host, self.port)
         self.connections += 1
+        # A new connection is a fresh chance: requests lost while the old one hung must not slow it down.
+        self.unanswered.clear()
         poll_task: asyncio.Task | None = None
         received = False
         try:
