@@ -116,3 +116,25 @@ async def test_probe(inverter):
 async def test_probe_unreachable():
     with pytest.raises(OSError):
         await async_probe("127.0.0.1", 1)
+
+
+async def test_error_in_consumer_keeps_the_connection(inverter, caplog):
+    calls = []
+
+    def broken(values):
+        calls.append(values)
+        raise ValueError("bug in an entity")
+
+    client = RctClient("127.0.0.1", inverter.port, broken, reconnect_delay=0.05, check_interval=0.05)
+    task = asyncio.create_task(client.run())
+    try:
+        await wait_for(lambda: calls)
+        await inverter.push("g_sync.p_acc_lp", -50.0)
+        await wait_for(lambda: len(calls) >= 2)
+        assert not task.done()
+        assert client.connected
+        assert "Error handling values" in caplog.text
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task

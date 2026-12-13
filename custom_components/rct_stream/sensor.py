@@ -31,7 +31,7 @@ from . import RctConfigEntry
 from .const import FAULT_OBJECTS, THROTTLE_INTERVAL
 from .device import OPERATING_STATES
 from .entity import RctEntity
-from .faults import active_faults
+from .faults import FaultWords
 from .hub import RctHub
 
 
@@ -277,20 +277,25 @@ class RctSensor(RctEntity, SensorEntity):
 
 
 class RctFaultsSensor(RctEntity, SensorEntity):
-    """Active faults in plain text: state is the first fault or "OK", attribute lists all of them."""
+    """Active faults in plain text: state is the first fault or "OK", attribute lists all of them.
+
+    Unknown until all fault words have arrived.
+    """
 
     def __init__(self, hub: RctHub) -> None:
         super().__init__(hub, FAULTS_SENSOR)
-        self._bits = dict.fromkeys(FAULT_OBJECTS, 0)
+        self._words = FaultWords(FAULT_OBJECTS)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"faults": [f"{index}: {text}" for index, text in active_faults(list(self._bits.values()))]}
+        return self._words.attributes()
 
     def handle_value(self, name: str, value: Any) -> bool:
-        if self._bits.get(name) == value and self._attr_native_value is not None:
+        if not self._words.update(name, value):
             return False
-        self._bits[name] = int(value)
-        faults = active_faults(list(self._bits.values()))
-        self._attr_native_value = faults[0][1] if faults else "OK"
+        faults = self._words.active()
+        if faults:
+            self._attr_native_value = faults[0][1]  # a set bit is a fault, whatever the other words say
+        else:
+            self._attr_native_value = "OK" if self._words.complete else None
         return True
