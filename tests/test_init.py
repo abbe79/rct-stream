@@ -149,6 +149,36 @@ async def test_faults(hass: HomeAssistant, hub) -> None:
     assert state(hass, "fault").attributes["faults"] == state(hass, "faults").attributes["faults"]
 
 
+async def test_faults_unknown_until_all_words_arrived(hass: HomeAssistant, hub) -> None:
+    hub._handle_values([Value(0, "fault[0].flt", 0), Value(0, "fault[1].flt", 0)])
+    await hass.async_block_till_done()
+    # fault[2] and fault[3] could hold a fault: "no fault" would be a guess
+    assert state(hass, "fault").state == "unknown"
+    assert state(hass, "faults").state == "unknown"
+    hub._handle_values([Value(0, "fault[2].flt", 1 << 0)])
+    await hass.async_block_till_done()
+    # a set bit is a fault even though fault[3] is still missing
+    assert state(hass, "fault").state == "on"
+    assert state(hass, "faults").state == "Residual current jump above 30 mA (DC + AC)"
+    hub._handle_values([Value(0, "fault[2].flt", 0), Value(0, "fault[3].flt", 0)])
+    await hass.async_block_till_done()
+    assert state(hass, "fault").state == "off"
+    assert state(hass, "faults").state == "OK"
+
+
+async def test_error_in_one_entity_does_not_stop_the_others(hass: HomeAssistant, hub, caplog) -> None:
+    def broken(name, value):
+        raise ValueError("bug in an entity")
+
+    unsubscribe = hub.subscribe(("battery.soc",), broken, 45)
+    hub._handle_values([Value(0, "battery.soc", 0.5), Value(0, "battery.soh", 1.0)])
+    await hass.async_block_till_done()
+    unsubscribe()
+    assert state(hass, "battery_soc").state == "50"
+    assert state(hass, "battery_soh").state == "100"
+    assert "Error handling battery.soc" in caplog.text
+
+
 async def test_unload(hass: HomeAssistant, entry, hub) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
@@ -16,6 +17,8 @@ from .client import RctClient
 from .const import DOMAIN, MANUFACTURER
 from .device import hardware_revision, model_from_serial
 from .protocol import Value
+
+_LOGGER = logging.getLogger(__name__)
 
 type ValueListener = Callable[[Any], None]
 
@@ -71,7 +74,11 @@ class RctHub:
             if value.name == "svnversion":
                 self._update_firmware(str(value.value))
             for listener in tuple(self._listeners.get(value.name, ())):
-                listener(value.value)
+                try:
+                    listener(value.value)
+                except Exception:
+                    # one broken entity must not cost the others their values (or stop the connection)
+                    _LOGGER.exception("Error handling %s = %r", value.name, value.value)
 
     @callback
     def _update_firmware(self, version: str) -> None:

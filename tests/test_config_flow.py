@@ -2,10 +2,11 @@
 
 from unittest.mock import patch
 
+import pytest
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.rct_stream.const import DOMAIN
@@ -48,3 +49,11 @@ async def test_already_configured_updates_host(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert entry.data[CONF_HOST] == "192.0.2.1"
+
+
+@pytest.mark.parametrize("port", [0, 65536, 70000])
+async def test_invalid_port_is_rejected_by_the_form(hass: HomeAssistant, port: int) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    with patch(PROBE) as probe, pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(result["flow_id"], {**INPUT, CONF_PORT: port})
+    probe.assert_not_called()

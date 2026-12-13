@@ -16,7 +16,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import RctConfigEntry
 from .const import FAULT_OBJECTS
 from .entity import RctEntity
-from .faults import active_faults
+from .faults import FaultWords
+from .hub import RctHub
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -41,20 +42,21 @@ async def async_setup_entry(
 
 
 class RctFaultBinarySensor(RctEntity, BinarySensorEntity):
-    """On while any fault bit is set."""
+    """On while any fault bit is set, unknown until all fault words have arrived."""
 
-    def __init__(self, hub, description) -> None:
+    def __init__(self, hub: RctHub, description: RctBinarySensorEntityDescription) -> None:
         super().__init__(hub, description)
-        self._bits = dict.fromkeys(FAULT_OBJECTS, 0)
+        self._words = FaultWords(FAULT_OBJECTS)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"faults": [f"{index}: {text}" for index, text in active_faults(list(self._bits.values()))]}
+        return self._words.attributes()
 
     def handle_value(self, name: str, value: Any) -> bool:
-        value = int(value)
-        if self._bits[name] == value and self._attr_is_on is not None:
+        if not self._words.update(name, value):
             return False
-        self._bits[name] = value
-        self._attr_is_on = any(self._bits.values())
+        if self._words.active():
+            self._attr_is_on = True  # a set bit is a fault, whatever the other words say
+        else:
+            self._attr_is_on = False if self._words.complete else None
         return True

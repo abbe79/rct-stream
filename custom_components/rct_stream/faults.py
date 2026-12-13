@@ -153,3 +153,30 @@ def active_faults(words: Sequence[int]) -> list[tuple[int, str]]:
         for bit in range(32)
         if int(word) >> bit & 1
     ]
+
+
+class FaultWords:
+    """The fault words received so far. Faults are only known once every word has arrived:
+    until then a fault in a missing word would go unnoticed, so "no fault" must not be claimed."""
+
+    def __init__(self, names: Sequence[str]) -> None:
+        self._words: dict[str, int | None] = dict.fromkeys(names)
+
+    def update(self, name: str, value: int) -> bool:
+        """Store a word, return whether anything changed."""
+        value = int(value)
+        if self._words.get(name) == value:
+            return False
+        self._words[name] = value
+        return True
+
+    @property
+    def complete(self) -> bool:
+        return None not in self._words.values()
+
+    def active(self) -> list[tuple[int, str]]:
+        """Active faults as (index, text); missing words count as no fault."""
+        return active_faults([word or 0 for word in self._words.values()])
+
+    def attributes(self) -> dict[str, list[str]]:
+        return {"faults": [f"{index}: {text}" for index, text in self.active()]}

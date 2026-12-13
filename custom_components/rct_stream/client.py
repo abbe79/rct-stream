@@ -125,7 +125,11 @@ class RctClient:
         now = time.monotonic()
         for value in values:
             self.last_seen[value.name] = now
-        self._on_values(values)
+        try:
+            self._on_values(values)
+        except Exception:
+            # A bug in the consumer must not end run(): the connection would be gone for good.
+            _LOGGER.exception("Error handling values from %s:%s", self.host, self.port)
 
     async def _poll(self, writer: asyncio.StreamWriter) -> None:
         # Give the traffic of the other clients a moment before asking for anything ourselves.
