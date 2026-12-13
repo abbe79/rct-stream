@@ -142,6 +142,24 @@
       },
       "faults": {
         "name": "Faults"
+      },
+      "operating_state": {
+        "name": "Operating state",
+        "state": {
+          "standby": "Standby",
+          "initialization": "Initialization",
+          "efficiency": "Efficiency (debug)",
+          "insulation_check": "Insulation check",
+          "island_check": "Island check",
+          "power_check": "Power check",
+          "symmetry": "DC link balancing",
+          "relay_test": "Relay test",
+          "grid_passive": "Grid passive",
+          "prepare_battery_passive": "Preparing battery passive",
+          "battery_passive": "Battery passive",
+          "hardware_check": "Hardware check",
+          "feed_in": "Feed-in"
+        }
       }
     }
   }

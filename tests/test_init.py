@@ -11,13 +11,14 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.rct_stream.const import DOMAIN
 from custom_components.rct_stream.protocol import Value
 
-SERIAL = "TEST000000000"
+SERIAL = "0065B4020000"
 
 
 @pytest.fixture
@@ -188,3 +189,19 @@ EXPECTED_GERMAN = {
     "battery_soh": "sensor.wechselrichter_akku_gesundheit",
     "battery_cycles": "sensor.wechselrichter_akku_zyklen",
 }
+
+
+async def test_operating_state_and_device(hass: HomeAssistant, hub) -> None:
+    hub._handle_values([Value(0, "prim_sm.state", 13)])
+    await hass.async_block_till_done()
+    assert state(hass, "operating_state").state == "feed_in"
+    hub._handle_values([Value(0, "prim_sm.state", 99)])
+    await hass.async_block_till_done()
+    assert state(hass, "operating_state").state == "unknown"
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, SERIAL), hub.entry.entry_id)
+    assert device.model == "Power Storage DC 10.0"
+    assert device.hw_version == "B"
+    hub._handle_values([Value(0, "svnversion", "2.3.5689")])
+    await hass.async_block_till_done()
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, SERIAL), hub.entry.entry_id)
+    assert device.sw_version == "2.3.5689"

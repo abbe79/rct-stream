@@ -29,6 +29,7 @@ from homeassistant.helpers.event import async_call_later
 
 from . import RctConfigEntry
 from .const import FAULT_OBJECTS, THROTTLE_INTERVAL
+from .device import OPERATING_STATES
 from .entity import RctEntity
 from .faults import active_faults
 from .hub import RctHub
@@ -150,6 +151,14 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         convert=int,
         state_class=SensorStateClass.TOTAL_INCREASING,
         expires=False,
+    ),
+    RctSensorEntityDescription(
+        key="operating_state",
+        translation_key="operating_state",
+        objects=("prim_sm.state",),
+        convert=lambda value: OPERATING_STATES.get(int(value)),
+        device_class=SensorDeviceClass.ENUM,
+        options=sorted(set(OPERATING_STATES.values())),
     ),
     # --- disabled by default ---
     _power("grid_power", "g_sync.p_ac_grid_sum_lp"),

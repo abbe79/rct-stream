@@ -14,6 +14,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 
 from .client import RctClient
 from .const import DOMAIN, MANUFACTURER
+from .device import hardware_revision, model_from_serial
 from .protocol import Value
 
 type ValueListener = Callable[[Any], None]
@@ -42,6 +43,8 @@ class RctHub:
             identifiers={(DOMAIN, self.serial)},
             name=self.entry.title,
             manufacturer=MANUFACTURER,
+            model=model_from_serial(self.serial),
+            hw_version=hardware_revision(self.serial),
             serial_number=self.serial,
         )
 
@@ -73,6 +76,6 @@ class RctHub:
     @callback
     def _update_firmware(self, version: str) -> None:
         registry = dr.async_get(self.hass)
-        device = registry.async_get_device(identifiers={(DOMAIN, self.serial)})
+        device = registry.async_get_device_by_identifier((DOMAIN, self.serial), self.entry.entry_id)
         if device and device.sw_version != version:
             registry.async_update_device(device.id, sw_version=version)

@@ -142,6 +142,24 @@
       },
       "faults": {
         "name": "Störungen"
+      },
+      "operating_state": {
+        "name": "Betriebszustand",
+        "state": {
+          "standby": "Standby",
+          "initialization": "Initialisierung",
+          "efficiency": "Effizienz (Debug)",
+          "insulation_check": "Isolationsprüfung",
+          "island_check": "Inselprüfung",
+          "power_check": "Leistungsprüfung",
+          "symmetry": "Zwischenkreis-Symmetrierung",
+          "relay_test": "Relaistest",
+          "grid_passive": "Netz passiv",
+          "prepare_battery_passive": "Vorbereitung Akku passiv",
+          "battery_passive": "Akku passiv",
+          "hardware_check": "Hardwareprüfung",
+          "feed_in": "Einspeisung"
+        }
       }
     }
   }
