@@ -75,8 +75,8 @@ class StreamParser:
                 data = self._resync(data, ex.consumed_bytes, str(ex) or type(ex).__name__)
                 continue
             except struct.error as ex:
-                # rctclient 0.0.6 raises this for some broken headers (e.g. a zero length field),
-                # without telling how much it consumed
+                # Not expected with a fresh ReceiveFrame per frame (it happens when a frame object is
+                # reused after an error), kept as a safety net so a parser bug cannot stop the stream.
                 data = self._resync(data, self._frame.consumed_bytes - before, f"broken header: {ex}")
                 continue
             self._pending += data[:consumed]
