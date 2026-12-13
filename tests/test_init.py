@@ -1,0 +1,185 @@
+"""Integration tests: setup, entities, rounding, throttling, availability, unload.
+
+The connection is replaced: values are fed into the hub directly (see test_client.py for the network part).
+"""
+
+import asyncio
+from datetime import timedelta
+from unittest.mock import patch
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PORT, STATE_UNAVAILABLE
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.rct_stream.const import DOMAIN
+from custom_components.rct_stream.protocol import Value
+
+SERIAL = "TEST000000000"
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Inverter", unique_id=SERIAL, data={CONF_HOST: "192.0.2.1", CONF_PORT: 8899}
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.fixture
+async def hub(hass: HomeAssistant, entry: MockConfigEntry):
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    with patch("custom_components.rct_stream.client.RctClient.run", idle):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        yield entry.runtime_data
+
+
+def state(hass: HomeAssistant, key: str):
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor" if key != "fault" else "binary_sensor", DOMAIN, f"{SERIAL}_{key}"
+    )
+    assert entity_id, key
+    return hass.states.get(entity_id)
+
+
+async def test_entities_and_requests(hass: HomeAssistant, hub) -> None:
+    assert state(hass, "battery_soc").state == STATE_UNAVAILABLE
+    # only enabled entities are requested
+    periodic = set(hub.client._periodic())
+    assert {"battery.soc", "g_sync.p_acc_lp", "energy.e_load_total", "fault[3].flt"} <= periodic
+    assert "g_sync.u_l_rms[0]" not in periodic
+    assert set(hub.client._polled()) == {
+        "g_sync.p_acc_lp",
+        "dc_conv.dc_conv_struct[0].p_dc_lp",
+        "dc_conv.dc_conv_struct[1].p_dc_lp",
+        "g_sync.p_ac_load_sum_lp",
+    }
+    entry = er.async_get(hass).async_get(state(hass, "battery_soc").entity_id)
+    assert entry.device_id
+    assert er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_grid_voltage_l1")
+    assert (
+        er.async_get(hass)
+        .async_get(er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_grid_voltage_l1"))
+        .disabled
+    )
+
+
+async def test_conversion(hass: HomeAssistant, hub) -> None:
+    hub._handle_values(
+        [
+            Value(0, "battery.soc", 0.20485518872737885),
+            Value(0, "g_sync.p_acc_lp", -1234.5),
+            Value(0, "dc_conv.dc_conv_struct[0].p_dc_lp", 5.6e-45),
+            Value(0, "energy.e_grid_feed_total", -11749663.0),
+            Value(0, "energy.e_load_total", 30798406.0),
+            Value(0, "battery.temperature", 22.2222),
+            Value(0, "battery.soh", 1.0),
+            Value(0, "battery.cycles", 71),
+        ]
+    )
+    await hass.async_block_till_done()
+    assert state(hass, "battery_soc").state == "20"
+    assert state(hass, "battery_power").state == "-1230"
+    assert state(hass, "pv_power_a").state == "0"
+    assert state(hass, "house_energy").state == "30798410"
+    assert state(hass, "battery_temperature").state == "22.2"
+    assert state(hass, "battery_soh").state == "100"
+    assert state(hass, "battery_cycles").state == "71"
+
+
+async def test_energy_counter_ignores_zero_and_steps_back(hass: HomeAssistant, hub) -> None:
+    for value in (1000.0, 0.0, 990.0, 1010.0):
+        hub._handle_values([Value(0, "energy.e_load_total", value)])
+    await hass.async_block_till_done()
+    assert state(hass, "house_energy").state == "1010"
+
+
+async def test_power_is_throttled(hass: HomeAssistant, hub, freezer) -> None:
+    hub._handle_values([Value(0, "g_sync.p_acc_lp", 100.0)])
+    await hass.async_block_till_done()
+    assert state(hass, "battery_power").state == "100"
+    hub._handle_values([Value(0, "g_sync.p_acc_lp", 200.0)])
+    hub._handle_values([Value(0, "g_sync.p_acc_lp", 300.0)])
+    await hass.async_block_till_done()
+    assert state(hass, "battery_power").state == "100"
+    freezer.tick(timedelta(seconds=5))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert state(hass, "battery_power").state == "300"
+
+
+async def test_unavailable_without_values(hass: HomeAssistant, hub, freezer) -> None:
+    hub._handle_values([Value(0, "battery.soc", 0.5), Value(0, "energy.e_load_total", 1000.0)])
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=120))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert state(hass, "battery_soc").state == "50"
+    freezer.tick(timedelta(seconds=70))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert state(hass, "battery_soc").state == STATE_UNAVAILABLE
+    # energy counters keep their value
+    assert state(hass, "house_energy").state == "1000"
+    hub._handle_values([Value(0, "battery.soc", 0.5)])
+    await hass.async_block_till_done()
+    assert state(hass, "battery_soc").state == "50"
+
+
+async def test_faults(hass: HomeAssistant, hub) -> None:
+    hub._handle_values([Value(0, name, 0) for name in ("fault[0].flt", "fault[1].flt", "fault[2].flt", "fault[3].flt")])
+    await hass.async_block_till_done()
+    assert state(hass, "fault").state == "off"
+    assert state(hass, "faults").state == "ok"
+    hub._handle_values([Value(0, "fault[0].flt", 1 << 25), Value(0, "fault[3].flt", 1 << 1)])
+    await hass.async_block_till_done()
+    assert state(hass, "fault").state == "on"
+    assert state(hass, "faults").attributes["faults"] == ["25: Fault 25", "97: Fault 97"]
+
+
+async def test_unload(hass: HomeAssistant, entry, hub) -> None:
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_german_entity_ids(hass: HomeAssistant) -> None:
+    """With a German installation and the device named "Wechselrichter", the IDs of the former MQTT sensors result."""
+    hass.config.language = "de"
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Wechselrichter", unique_id=SERIAL, data={CONF_HOST: "192.0.2.1", CONF_PORT: 8899}
+    )
+    entry.add_to_hass(hass)
+
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    with patch("custom_components.rct_stream.client.RctClient.run", idle):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    ids = {key: registry.async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_{key}") for key in EXPECTED_GERMAN}
+    assert ids == EXPECTED_GERMAN
+
+
+EXPECTED_GERMAN = {
+    "battery_soc": "sensor.wechselrichter_akku_ladestand",
+    "battery_power": "sensor.wechselrichter_akku_leistung",
+    "pv_power_a": "sensor.wechselrichter_pv_leistung_string_1",
+    "pv_power_b": "sensor.wechselrichter_pv_leistung_string_2",
+    "house_power": "sensor.wechselrichter_hausverbrauch",
+    "pv_energy_a": "sensor.wechselrichter_pv_ertrag_string_1",
+    "pv_energy_b": "sensor.wechselrichter_pv_ertrag_string_2",
+    "battery_energy_charged": "sensor.wechselrichter_akku_geladen",
+    "battery_energy_discharged": "sensor.wechselrichter_akku_entladen",
+    "house_energy": "sensor.wechselrichter_hausverbrauch_gesamt",
+    "battery_temperature": "sensor.wechselrichter_akku_temperatur",
+    "battery_soh": "sensor.wechselrichter_akku_gesundheit",
+    "battery_cycles": "sensor.wechselrichter_akku_zyklen",
+}

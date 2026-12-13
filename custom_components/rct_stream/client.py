@@ -1,0 +1,187 @@
+"""asyncio connection to the inverter: connect, request, read, decode, reconnect."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+from collections.abc import Callable, Iterable
+
+from .const import (
+    CONNECT_TIMEOUT,
+    INFO_OBJECTS,
+    MAX_RECONNECT_DELAY,
+    POLL_INTERVAL,
+    READ_TIMEOUT,
+    RECONNECT_DELAY,
+)
+from .protocol import StreamParser, Value, read_frame, read_periodically_frame
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class RctClient:
+    """Keeps a connection to the inverter and hands every decoded value to ``on_values``.
+
+    ``periodic()`` and ``polled()`` return the object names to request; they are evaluated on every
+    connect (periodic) and on every poll cycle (polled), so newly enabled entities are picked up.
+
+    - Periodic objects are requested once per connection with READ_PERIODICALLY. The inverter then
+      sends them every ``pas.period`` seconds (30 s by default; this client never changes it, the
+      setting is shared with all other clients).
+    - Polled objects are additionally read with READ every ``poll_interval`` seconds, but only if no
+      value arrived in the meantime (the inverter sends responses to all clients, so requests of
+      other clients count as well).
+    """
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        on_values: Callable[[list[Value]], None],
+        *,
+        periodic: Callable[[], Iterable[str]] = tuple,
+        polled: Callable[[], Iterable[str]] = tuple,
+        on_connection: Callable[[bool], None] | None = None,
+        reconnect_delay: float = RECONNECT_DELAY,
+        max_reconnect_delay: float = MAX_RECONNECT_DELAY,
+        read_timeout: float = READ_TIMEOUT,
+        poll_interval: float = POLL_INTERVAL,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.parser = StreamParser()
+        self.connected = False
+        self.connections = 0
+        self.last_seen: dict[str, float] = {}  # object name -> time.monotonic()
+        self._on_values = on_values
+        self._periodic = periodic
+        self._polled = polled
+        self._on_connection = on_connection
+        self._reconnect_delay = reconnect_delay
+        self._max_reconnect_delay = max_reconnect_delay
+        self._read_timeout = read_timeout
+        self._poll_interval = poll_interval
+
+    async def run(self) -> None:
+        """Connect and read forever, until cancelled."""
+        delay = self._reconnect_delay
+        failures = 0
+        while True:
+            received = False
+            try:
+                received = await self._session()
+                _LOGGER.debug("Connection to %s:%s closed by the inverter", self.host, self.port)
+            except (OSError, TimeoutError) as ex:
+                failures += 1
+                log = _LOGGER.warning if failures == 1 else _LOGGER.debug
+                log("Connection to %s:%s failed: %s", self.host, self.port, ex or type(ex).__name__)
+            finally:
+                self._set_connected(False)
+                self.parser.reset()
+            if received:
+                if failures > 1:
+                    _LOGGER.info("Connection to %s:%s works again", self.host, self.port)
+                failures = 0
+                delay = self._reconnect_delay
+            else:
+                delay = min(delay * 2, self._max_reconnect_delay)
+            await asyncio.sleep(delay)
+
+    async def _session(self) -> bool:
+        """One connection. Returns whether any data was received."""
+        async with asyncio.timeout(CONNECT_TIMEOUT):
+            reader, writer = await asyncio.open_connection(self.host, self.port)
+        self.connections += 1
+        poll_task: asyncio.Task | None = None
+        received = False
+        try:
+            requests = [read_frame(name) for name in INFO_OBJECTS]
+            requests += [read_periodically_frame(name) for name in sorted(set(self._periodic()))]
+            writer.write(b"".join(requests))
+            await writer.drain()
+            poll_task = asyncio.create_task(self._poll(writer), name="rct_stream poll")
+            while True:
+                async with asyncio.timeout(self._read_timeout):
+                    data = await reader.read(4096)
+                if not data:
+                    return received
+                if not received:
+                    received = True
+                    self._set_connected(True)
+                self._handle(data)
+        finally:
+            if poll_task:
+                poll_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await poll_task
+            writer.close()
+            with contextlib.suppress(OSError):
+                await writer.wait_closed()
+
+    def _handle(self, data: bytes) -> None:
+        values = self.parser.feed(data)
+        if not values:
+            return
+        now = time.monotonic()
+        for value in values:
+            self.last_seen[value.name] = now
+        self._on_values(values)
+
+    async def _poll(self, writer: asyncio.StreamWriter) -> None:
+        # a little slack, so a value that arrives at a steady 5 s interval is not requested again
+        slack = min(0.5, self._poll_interval / 10)
+        while True:
+            await asyncio.sleep(self._poll_interval)
+            now = time.monotonic()
+            frames = [
+                read_frame(name)
+                for name in sorted(set(self._polled()))
+                if now - self.last_seen.get(name, float("-inf")) >= self._poll_interval - slack
+            ]
+            if frames:
+                writer.write(b"".join(frames))
+                await writer.drain()
+
+    def _set_connected(self, connected: bool) -> None:
+        if connected != self.connected:
+            self.connected = connected
+            if self._on_connection:
+                self._on_connection(connected)
+
+
+async def async_probe(host: str, port: int) -> dict[str, str]:
+    """Connect once and read the device info. Returns at least ``inverter_sn``."""
+    info: dict[str, str] = {}
+    parser = StreamParser()
+    loop = asyncio.get_running_loop()
+    async with asyncio.timeout(CONNECT_TIMEOUT):
+        reader, writer = await asyncio.open_connection(host, port)
+    try:
+        writer.write(b"".join(read_frame(name) for name in INFO_OBJECTS))
+        await writer.drain()
+        deadline = loop.time() + CONNECT_TIMEOUT
+        while not set(INFO_OBJECTS) <= info.keys():
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+            try:
+                data = await asyncio.wait_for(reader.read(4096), remaining)
+            except TimeoutError:
+                break
+            if not data:
+                break
+            for value in parser.feed(data):
+                if value.name in INFO_OBJECTS and value.name not in info:
+                    info[value.name] = str(value.value)
+                    if value.name == "inverter_sn":
+                        # the rest is nice to have, do not wait long for it
+                        deadline = min(deadline, loop.time() + 2)
+    finally:
+        writer.close()
+        with contextlib.suppress(OSError):
+            await writer.wait_closed()
+    if "inverter_sn" not in info:
+        raise ConnectionError("no serial number received")
+    return info

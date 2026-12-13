@@ -1,0 +1,148 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mit dem Wechselrichter verbinden",
+        "description": "Der Wechselrichter muss im lokalen Netz erreichbar sein (TCP-Port standardmäßig 8899).",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "name": "Name"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Wechselrichters",
+          "name": "Name des Geräts, bestimmt auch die Entity-IDs"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine Verbindung zum Wechselrichter oder keine Seriennummer erhalten"
+    },
+    "abort": {
+      "already_configured": "Dieser Wechselrichter ist bereits eingerichtet"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "fault": {
+        "name": "Störung"
+      }
+    },
+    "sensor": {
+      "battery_soc": {
+        "name": "Akku Ladestand"
+      },
+      "battery_power": {
+        "name": "Akku Leistung"
+      },
+      "pv_power_a": {
+        "name": "PV Leistung String 1"
+      },
+      "pv_power_b": {
+        "name": "PV Leistung String 2"
+      },
+      "house_power": {
+        "name": "Hausverbrauch"
+      },
+      "pv_energy_a": {
+        "name": "PV Ertrag String 1"
+      },
+      "pv_energy_b": {
+        "name": "PV Ertrag String 2"
+      },
+      "battery_energy_charged": {
+        "name": "Akku geladen"
+      },
+      "battery_energy_discharged": {
+        "name": "Akku entladen"
+      },
+      "house_energy": {
+        "name": "Hausverbrauch gesamt"
+      },
+      "battery_temperature": {
+        "name": "Akku Temperatur"
+      },
+      "battery_soh": {
+        "name": "Akku Gesundheit"
+      },
+      "battery_cycles": {
+        "name": "Akku Zyklen"
+      },
+      "grid_power": {
+        "name": "Netzleistung"
+      },
+      "inverter_power": {
+        "name": "AC-Leistung"
+      },
+      "house_power_l1": {
+        "name": "Hausverbrauch L1"
+      },
+      "house_power_l2": {
+        "name": "Hausverbrauch L2"
+      },
+      "house_power_l3": {
+        "name": "Hausverbrauch L3"
+      },
+      "inverter_energy": {
+        "name": "AC-Energie"
+      },
+      "grid_energy_import": {
+        "name": "Netzbezug"
+      },
+      "grid_energy_export": {
+        "name": "Netzeinspeisung"
+      },
+      "pv_energy_a_today": {
+        "name": "PV Ertrag String 1 heute"
+      },
+      "pv_energy_b_today": {
+        "name": "PV Ertrag String 2 heute"
+      },
+      "house_energy_today": {
+        "name": "Hausverbrauch heute"
+      },
+      "battery_voltage": {
+        "name": "Akku Spannung"
+      },
+      "battery_current": {
+        "name": "Akku Strom"
+      },
+      "battery_max_charge_current": {
+        "name": "Akku max. Ladestrom"
+      },
+      "battery_max_discharge_current": {
+        "name": "Akku max. Entladestrom"
+      },
+      "pv_voltage_a": {
+        "name": "PV Spannung String 1"
+      },
+      "pv_voltage_b": {
+        "name": "PV Spannung String 2"
+      },
+      "grid_voltage_l1": {
+        "name": "Netzspannung L1"
+      },
+      "grid_voltage_l2": {
+        "name": "Netzspannung L2"
+      },
+      "grid_voltage_l3": {
+        "name": "Netzspannung L3"
+      },
+      "grid_frequency": {
+        "name": "Netzfrequenz"
+      },
+      "heat_sink_temperature": {
+        "name": "Kühlkörper Temperatur"
+      },
+      "battery_actuator_temperature": {
+        "name": "Akkusteller Temperatur"
+      },
+      "fault_bits": {
+        "name": "Störungsbits {index}"
+      },
+      "faults": {
+        "name": "Störungen"
+      }
+    }
+  }
+}

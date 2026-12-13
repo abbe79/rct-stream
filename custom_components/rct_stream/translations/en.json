@@ -1,0 +1,148 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the inverter",
+        "description": "The inverter must be reachable on the local network (TCP port 8899 by default).",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "name": "Name"
+        },
+        "data_description": {
+          "host": "IP address or host name of the inverter",
+          "name": "Name of the device, also used for the entity IDs"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the inverter or it did not send its serial number"
+    },
+    "abort": {
+      "already_configured": "This inverter is already configured"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "fault": {
+        "name": "Fault"
+      }
+    },
+    "sensor": {
+      "battery_soc": {
+        "name": "Battery state of charge"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "pv_power_a": {
+        "name": "PV power string A"
+      },
+      "pv_power_b": {
+        "name": "PV power string B"
+      },
+      "house_power": {
+        "name": "House consumption"
+      },
+      "pv_energy_a": {
+        "name": "PV energy string A"
+      },
+      "pv_energy_b": {
+        "name": "PV energy string B"
+      },
+      "battery_energy_charged": {
+        "name": "Battery energy charged"
+      },
+      "battery_energy_discharged": {
+        "name": "Battery energy discharged"
+      },
+      "house_energy": {
+        "name": "House consumption energy"
+      },
+      "battery_temperature": {
+        "name": "Battery temperature"
+      },
+      "battery_soh": {
+        "name": "Battery state of health"
+      },
+      "battery_cycles": {
+        "name": "Battery cycles"
+      },
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "inverter_power": {
+        "name": "AC power"
+      },
+      "house_power_l1": {
+        "name": "House consumption L1"
+      },
+      "house_power_l2": {
+        "name": "House consumption L2"
+      },
+      "house_power_l3": {
+        "name": "House consumption L3"
+      },
+      "inverter_energy": {
+        "name": "AC energy"
+      },
+      "grid_energy_import": {
+        "name": "Grid import"
+      },
+      "grid_energy_export": {
+        "name": "Grid export"
+      },
+      "pv_energy_a_today": {
+        "name": "PV energy string A today"
+      },
+      "pv_energy_b_today": {
+        "name": "PV energy string B today"
+      },
+      "house_energy_today": {
+        "name": "House consumption today"
+      },
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "battery_current": {
+        "name": "Battery current"
+      },
+      "battery_max_charge_current": {
+        "name": "Battery max. charge current"
+      },
+      "battery_max_discharge_current": {
+        "name": "Battery max. discharge current"
+      },
+      "pv_voltage_a": {
+        "name": "PV voltage string A"
+      },
+      "pv_voltage_b": {
+        "name": "PV voltage string B"
+      },
+      "grid_voltage_l1": {
+        "name": "Grid voltage L1"
+      },
+      "grid_voltage_l2": {
+        "name": "Grid voltage L2"
+      },
+      "grid_voltage_l3": {
+        "name": "Grid voltage L3"
+      },
+      "grid_frequency": {
+        "name": "Grid frequency"
+      },
+      "heat_sink_temperature": {
+        "name": "Heat sink temperature"
+      },
+      "battery_actuator_temperature": {
+        "name": "Battery actuator temperature"
+      },
+      "fault_bits": {
+        "name": "Fault bits {index}"
+      },
+      "faults": {
+        "name": "Faults"
+      }
+    }
+  }
+}

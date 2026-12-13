@@ -1,0 +1,37 @@
+[project]
+name = "rct-stream"
+version = "0.1.0"
+description = "Home Assistant integration for RCT Power inverters (push based, local)"
+readme = "README.md"
+requires-python = ">=3.14"
+# Runtime requirement of the integration. Home Assistant installs it from
+# custom_components/rct_stream/manifest.json, keep both in sync.
+dependencies = ["rctclient==0.0.6"]
+
+[dependency-groups]
+dev = [
+    "pytest-homeassistant-custom-component",
+    "ruff",
+]
+
+[tool.uv]
+# Not a Python package: the integration is copied into Home Assistant by HACS.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# a command line tool, blocking file access is fine there
+"tools/*" = ["ASYNC230"]
+# polling helpers with a timeout are fine in tests
+"tests/*" = ["ASYNC109", "ASYNC110"]

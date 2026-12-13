@@ -1,0 +1,80 @@
+"""Stream parser tests (no Home Assistant needed)."""
+
+from rctclient.types import Command
+
+from custom_components.rct_stream.protocol import StreamParser, dump_record, read_dump
+
+from .fake_inverter import request, response
+
+SAMPLE_VALUES = {
+    "inverter_sn": "TEST000000000",
+    "battery.soc": 0.5,
+    "g_sync.p_acc_lp": -1234.5,
+    "dc_conv.dc_conv_struct[0].p_dc_lp": 2345.6,
+    "dc_conv.dc_conv_struct[1].p_dc_lp": 1234.5,
+    "g_sync.p_ac_load_sum_lp": 678.9,
+    "energy.e_dc_total[0]": 16836812.0,
+    "battery.cycles": 71,
+    "fault[0].flt": 0,
+} | {f"g_sync.u_l_rms[{i}]": 230.0 + i for i in range(3)}
+
+SAMPLE = b"".join(response(name, value) for name, value in SAMPLE_VALUES.items())
+
+
+def parse(chunks):
+    parser = StreamParser()
+    values = [value for chunk in chunks for value in parser.feed(chunk)]
+    return values, parser
+
+
+def test_clean_stream():
+    values, parser = parse([SAMPLE])
+    assert parser.stats.skipped == 0
+    assert [v.name for v in values] == list(SAMPLE_VALUES)
+    decoded = {v.name: v.value for v in values}
+    assert decoded["inverter_sn"] == "TEST000000000"
+    assert decoded["battery.cycles"] == 71
+    assert abs(decoded["g_sync.p_acc_lp"] - -1234.5) < 0.01
+
+
+def test_frames_split_across_reads():
+    values, parser = parse([SAMPLE[i : i + 7] for i in range(0, len(SAMPLE), 7)])
+    assert parser.stats.skipped == 0
+    assert len(values) == len(SAMPLE_VALUES)
+
+
+def test_corrupt_frame_costs_one_frame():
+    corrupt = bytearray(SAMPLE)
+    corrupt[len(response("inverter_sn", "TEST000000000")) + 8] ^= 0xFF  # payload of the second frame
+    values, parser = parse([bytes(corrupt)])
+    assert parser.stats.skipped == 1
+    assert len(values) == len(SAMPLE_VALUES) - 1
+    assert "battery.soc" not in {v.name for v in values}
+
+
+def test_garbage_between_frames():
+    values, parser = parse([b"\x00\x01+\xff\x02" + SAMPLE + b"++--+"])
+    assert len(values) == len(SAMPLE_VALUES)
+
+
+def test_requests_of_other_clients_are_ignored():
+    stream = request(Command.READ, "battery.soc") + request(Command.READ_PERIODICALLY, "battery.soc") + SAMPLE
+    values, parser = parse([stream])
+    assert len(values) == len(SAMPLE_VALUES)
+    assert parser.stats.frames == len(SAMPLE_VALUES) + 2
+
+
+def test_reset_drops_partial_frame():
+    parser = StreamParser()
+    assert parser.feed(SAMPLE[:10]) == []
+    parser.reset()
+    assert len(parser.feed(SAMPLE)) == len(SAMPLE_VALUES)
+    assert parser.stats.skipped == 0
+
+
+def test_dump_roundtrip(tmp_path):
+    path = tmp_path / "test.dump"
+    path.write_bytes(dump_record(SAMPLE[:50], 1.0) + dump_record(SAMPLE[50:], 2.0))
+    records = read_dump(str(path))
+    assert [t for t, _ in records] == [1.0, 2.0]
+    assert b"".join(data for _, data in records) == SAMPLE

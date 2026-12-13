@@ -1,5 +1,30 @@
+# Python / tooling
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# macOS
 .DS_Store
 ._*
+
+# Private, never publish:
+# - working notes with details of the own installation
+PLAN.md
+# - protocol specification, copyright RCT Power
+spec/
+# - raw recordings from the inverter (contain serial numbers)
+dumps/
+*.dump
+*.pcap
+*.pcapng
+# - local secrets / environment
+.env
+.env.*
+secrets.yaml

@@ -1,0 +1,13 @@
+{
+  "domain": "rct_stream",
+  "name": "RCT Power Stream",
+  "codeowners": ["@abbe79"],
+  "config_flow": true,
+  "documentation": "https://github.com/abbe79/rct-stream",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/abbe79/rct-stream/issues",
+  "loggers": ["rctclient"],
+  "requirements": ["rctclient==0.0.6"],
+  "version": "0.1.0"
+}

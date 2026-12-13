@@ -1,0 +1,118 @@
+"""Connection tests against the fake inverter (no Home Assistant needed)."""
+
+import asyncio
+import contextlib
+
+import pytest
+from rctclient.types import Command
+
+from custom_components.rct_stream.client import RctClient, async_probe
+
+from .fake_inverter import FakeInverter
+
+pytestmark = pytest.mark.usefixtures("socket_enabled")
+
+VALUES = {
+    "inverter_sn": "TEST000000000",
+    "svnversion": "1.0",
+    "android_description": "Roof",
+    "battery.soc": 0.5,
+    "g_sync.p_acc_lp": 100.0,
+}
+
+
+@pytest.fixture
+async def inverter():
+    fake = await FakeInverter(VALUES).start()
+    yield fake
+    await fake.stop()
+
+
+async def wait_for(condition, timeout=5.0):
+    async with asyncio.timeout(timeout):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+@contextlib.asynccontextmanager
+async def running(client):
+    task = asyncio.create_task(client.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def test_requests_and_values(inverter):
+    received = {}
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: received.update({v.name: v.value for v in values}),
+        periodic=lambda: ["battery.soc"],
+        reconnect_delay=0.05,
+    )
+    async with running(client):
+        await wait_for(lambda: "battery.soc" in received and "inverter_sn" in received)
+        assert client.connected
+        await inverter.push("g_sync.p_acc_lp", -50.0)
+        await wait_for(lambda: received.get("g_sync.p_acc_lp") == -50.0)
+    assert inverter.requested(Command.READ_PERIODICALLY) == ["battery.soc"]
+    assert set(inverter.requested(Command.READ)) == {"inverter_sn", "svnversion", "android_description"}
+
+
+async def test_reconnects_after_inverter_closes(inverter):
+    states = []
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        periodic=lambda: ["battery.soc"],
+        on_connection=states.append,
+        reconnect_delay=0.05,
+    )
+    async with running(client):
+        await wait_for(lambda: client.connected)
+        await inverter.disconnect_all()
+        await wait_for(lambda: inverter.connections == 2 and client.connected)
+    assert states[:3] == [True, False, True]
+    # READ_PERIODICALLY is sent again on every connection
+    assert inverter.requested(Command.READ_PERIODICALLY) == ["battery.soc", "battery.soc"]
+
+
+async def test_polls_only_missing_values(inverter):
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        polled=lambda: ["g_sync.p_acc_lp"],
+        reconnect_delay=0.05,
+        poll_interval=0.2,
+    )
+    async with running(client):
+        await wait_for(lambda: inverter.requested(Command.READ).count("g_sync.p_acc_lp") >= 2)
+        polls = inverter.requested(Command.READ).count("g_sync.p_acc_lp")
+        # someone else's traffic brings the value often enough: no more polling
+        for _ in range(10):
+            await inverter.push("g_sync.p_acc_lp", 1.0)
+            await asyncio.sleep(0.05)
+        assert inverter.requested(Command.READ).count("g_sync.p_acc_lp") <= polls + 1
+
+
+async def test_backoff_when_unreachable():
+    client = RctClient("127.0.0.1", 1, lambda values: None, reconnect_delay=0.01, max_reconnect_delay=0.04)
+    async with running(client):
+        await asyncio.sleep(0.3)
+        assert not client.connected
+
+
+async def test_probe(inverter):
+    info = await async_probe("127.0.0.1", inverter.port)
+    assert info == {"inverter_sn": "TEST000000000", "svnversion": "1.0", "android_description": "Roof"}
+
+
+async def test_probe_unreachable():
+    with pytest.raises(OSError):
+        await async_probe("127.0.0.1", 1)

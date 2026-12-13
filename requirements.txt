@@ -1,3 +1,0 @@
-wheel
-rctclient==0.0.4
-paho-mqtt<2

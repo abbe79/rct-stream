@@ -1,59 +1,56 @@
-# rct.py – RCT Power -> MQTT
+# RCT Power Stream
 
-Läuft auf dem NAS (`/path/to/rct`) in einer eigenen venv (`.venv`),
-damit DSM-Updates die Python-Pakete nicht wegräumen.
+Home Assistant integration for RCT Power inverters (Power Storage DC/AC with battery), talking
+directly to the inverter over the local network (TCP port 8899).
 
-## Starten
+## How it differs from the core "RCT Power" integration
 
-    /path/to/rct/.venv/bin/python /path/to/rct/rct.py
+- **Push instead of polling every 30 s.** The connection stays open; the inverter sends values on
+  its own (`READ_PERIODICALLY`). Fast values (battery, PV, house consumption) are additionally
+  read every 5 s.
+- **Plays well with other clients.** The inverter sends its responses to every connected client.
+  This integration uses all of them, including answers to requests of other devices (e.g. a heating
+  rod controller or an EV charger), and only asks for what did not arrive anyway. It never changes
+  the inverter's settings (not even `pas.period`, which is shared by all clients).
+- **Writes only what changed.** Power values are rounded to 10 W and written at most every 5 s,
+  energy counters are rounded to 10 Wh and ignore implausible drops to 0.
+- **Faults in plain text** (work in progress) besides a problem binary sensor.
 
-Autostart: DSM Aufgabenplaner -> Benutzerdefinierte Aufgabe, Trigger "Hochfahren",
-Befehl wie oben, Benutzer = normaler Benutzer (nicht root).
+## Installation
 
-## Erstinstallation / venv reparieren
+1. HACS → three dots → *Custom repositories* → add this repository as *Integration*.
+2. Install *RCT Power Stream*, restart Home Assistant.
+3. *Settings → Devices & services → Add integration → RCT Power Stream*, enter the inverter's
+   IP address. The name you enter becomes the device name and the prefix of the entity IDs.
 
-Die venv verlinkt auf das System-Python (Paketzentrum). Wird das Python-Paket
-auf eine neue Version aktualisiert oder neu installiert, zeigen die Links
-ins Leere. Typische Fehler:
+## Entities
 
-- `bad interpreter: No such file or directory`
-- `.venv/bin/python: No such file or directory`
-- `ModuleNotFoundError` trotz vorhandener venv
+Enabled by default: battery state of charge, battery power (discharging positive), PV power and
+energy per string, house consumption (power and energy), battery energy charged/discharged,
+battery temperature, state of health and cycles, fault (binary) and faults (text).
 
-Reparatur (per SSH auf dem NAS):
+Many more values (grid power and voltages, frequency, phase loads, battery voltage/current and
+limits, daily counters, heat sink temperatures, raw fault bits) are available but disabled. Enable
+them in the UI: the integration reloads and from then on requests those values too. Only values of
+enabled entities are requested; the inverter accepts at most 64 periodic requests from all clients
+together.
 
-    /path/to/rct/setup_venv.sh
+## Limits
 
-Das löscht `.venv`, legt sie neu an und installiert `requirements.txt`.
-Manuell entspricht das:
+The inverter handles only a few simultaneous connections; with too many clients (including the
+RCT Power app) responses may get lost. The inverter closes connections on its own about every
+5 minutes; the integration reconnects after 10 s.
 
-    cd /path/to/rct
-    rm -rf .venv
-    python3 -m venv .venv
-    .venv/bin/pip install wheel
-    .venv/bin/pip install -r requirements.txt
+## Development
 
-Falls `python3 -m venv` ohne pip arbeitet (fehlendes ensurepip):
+Requires [uv](https://docs.astral.sh/uv/).
 
-    python3 -m venv --without-pip .venv
-    curl -sS https://bootstrap.pypa.io/get-pip.py | .venv/bin/python
+```bash
+uv sync                    # Python 3.14, Home Assistant test environment
+uv run pytest              # tests
+uv run ruff check .        # lint
+uv run tools/rct_tool.py --help   # record/replay/analyse the raw stream without Home Assistant
+```
 
-Danach den Task bzw. das Skript neu starten.
-
-## Lokal testen (ohne MQTT)
-
-    .venv/bin/python rct.py --sample      # eingebaute Beispieldaten parsen, kein Netzwerk, beendet sich selbst
-    .venv/bin/python rct.py --dry-run     # echte Verbindung zum RCT, Werte werden nur geloggt statt per MQTT gesendet
-    .venv/bin/python -m unittest discover -s tests
-
-Weitere Optionen: `--rct-host`, `--mqtt-host`, `--base-topic`, `--log-level` (siehe `--help`).
-Ohne Argumente verhält sich das Skript wie bisher (Log-Level WARNING, Veröffentlichung per MQTT).
-
-## Hinweise
-
-- `paho-mqtt<2` ist Pflicht: `rct.py` nutzt `mqtt_client.Client(name)`, ab
-  paho-mqtt 2.0 ist `callback_api_version` ein Pflichtargument.
-- Mindestens Python 3.8 (Walrus-Operator). Das NAS nutzt Python 3.8, daher bleibt
-  `rctclient==0.0.4` gepinnt (neuere Versionen brauchen ein neueres Python).
-- Lokal (Mac): `python3 -m venv .venv && .venv/bin/pip install wheel -r requirements.txt`.
-- Test: `mosquitto_sub -h 127.0.0.1 -t 'devices/rctPower/#' -v`
+Recordings (`*.dump`) contain the serial numbers of your devices: they are ignored by git, do not
+publish them.

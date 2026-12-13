@@ -1,0 +1,287 @@
+"""Sensors of the inverter."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfPower,
+    UnitOfTemperature,
+)
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
+
+from . import RctConfigEntry
+from .const import FAULT_OBJECTS, THROTTLE_INTERVAL
+from .entity import RctEntity
+from .faults import active_faults
+from .hub import RctHub
+
+
+def to_tens(value: float) -> int:
+    """W and Wh are rounded to 10, which hides noise and saves database rows."""
+    return int(round(value / 10) * 10)
+
+
+def to_percent(value: float) -> int:
+    return round(value * 100)
+
+
+def rounded(digits: int) -> Callable[[float], float]:
+    return lambda value: round(value, digits)
+
+
+@dataclass(frozen=True, kw_only=True)
+class RctSensorEntityDescription(SensorEntityDescription):
+    """Describes one sensor fed by one inverter object."""
+
+    objects: tuple[str, ...]
+    convert: Callable[[Any], Any] = lambda value: value
+    poll: bool = False  # read actively every few seconds (see client.RctClient)
+    throttle: bool = False  # write at most every THROTTLE_INTERVAL seconds
+    expires: bool = True  # unavailable after UNAVAILABLE_AFTER without value
+    monotonic: bool = False  # drop 0 and values lower than the last one (lifetime energy counters)
+
+
+def _power(key: str, obj: str, *, enabled: bool = False, poll: bool = False) -> RctSensorEntityDescription:
+    return RctSensorEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=(obj,),
+        convert=to_tens,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=enabled,
+        poll=poll,
+        throttle=True,
+    )
+
+
+def _energy(key: str, obj: str, *, enabled: bool = False, lifetime: bool = True) -> RctSensorEntityDescription:
+    return RctSensorEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=(obj,),
+        # some counters are negative (grid feed-in)
+        convert=lambda value: to_tens(abs(value)),
+        native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=enabled,
+        expires=False,
+        monotonic=lifetime,
+    )
+
+
+def _measurement(
+    key: str, obj: str, unit: str, device_class: SensorDeviceClass | None, digits: int
+) -> RctSensorEntityDescription:
+    return RctSensorEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=(obj,),
+        convert=rounded(digits),
+        native_unit_of_measurement=unit,
+        device_class=device_class,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+    )
+
+
+SENSORS: tuple[RctSensorEntityDescription, ...] = (
+    # --- enabled by default ---
+    RctSensorEntityDescription(
+        key="battery_soc",
+        translation_key="battery_soc",
+        objects=("battery.soc",),
+        convert=to_percent,
+        native_unit_of_measurement=PERCENTAGE,
+        # no device_class battery: Home Assistant would list the home battery as a device battery
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    # discharging positive, charging negative (as the inverter reports it)
+    _power("battery_power", "g_sync.p_acc_lp", enabled=True, poll=True),
+    _power("pv_power_a", "dc_conv.dc_conv_struct[0].p_dc_lp", enabled=True, poll=True),
+    _power("pv_power_b", "dc_conv.dc_conv_struct[1].p_dc_lp", enabled=True, poll=True),
+    _power("house_power", "g_sync.p_ac_load_sum_lp", enabled=True, poll=True),
+    _energy("pv_energy_a", "energy.e_dc_total[0]", enabled=True),
+    _energy("pv_energy_b", "energy.e_dc_total[1]", enabled=True),
+    _energy("battery_energy_charged", "battery.stored_energy", enabled=True),
+    _energy("battery_energy_discharged", "battery.used_energy", enabled=True),
+    _energy("house_energy", "energy.e_load_total", enabled=True),
+    RctSensorEntityDescription(
+        key="battery_temperature",
+        translation_key="battery_temperature",
+        objects=("battery.temperature",),
+        convert=rounded(1),
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    RctSensorEntityDescription(
+        key="battery_soh",
+        translation_key="battery_soh",
+        objects=("battery.soh",),
+        convert=to_percent,
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    RctSensorEntityDescription(
+        key="battery_cycles",
+        translation_key="battery_cycles",
+        objects=("battery.cycles",),
+        convert=int,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        expires=False,
+    ),
+    # --- disabled by default ---
+    _power("grid_power", "g_sync.p_ac_grid_sum_lp"),
+    _power("inverter_power", "g_sync.p_ac_sum_lp"),
+    _power("house_power_l1", "g_sync.p_ac_load[0]"),
+    _power("house_power_l2", "g_sync.p_ac_load[1]"),
+    _power("house_power_l3", "g_sync.p_ac_load[2]"),
+    _energy("inverter_energy", "energy.e_ac_total"),
+    _energy("grid_energy_import", "energy.e_grid_load_total"),
+    _energy("grid_energy_export", "energy.e_grid_feed_total"),
+    _energy("pv_energy_a_today", "energy.e_dc_day[0]", lifetime=False),
+    _energy("pv_energy_b_today", "energy.e_dc_day[1]", lifetime=False),
+    _energy("house_energy_today", "energy.e_load_day", lifetime=False),
+    _measurement("battery_voltage", "battery.voltage", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
+    _measurement("battery_current", "battery.current", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT, 2),
+    _measurement(
+        "battery_max_charge_current",
+        "battery.maximum_charge_current",
+        UnitOfElectricCurrent.AMPERE,
+        SensorDeviceClass.CURRENT,
+        1,
+    ),
+    _measurement(
+        "battery_max_discharge_current",
+        "battery.maximum_discharge_current",
+        UnitOfElectricCurrent.AMPERE,
+        SensorDeviceClass.CURRENT,
+        1,
+    ),
+    _measurement(
+        "pv_voltage_a", "dc_conv.dc_conv_struct[0].u_sg_lp", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1
+    ),
+    _measurement(
+        "pv_voltage_b", "dc_conv.dc_conv_struct[1].u_sg_lp", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1
+    ),
+    _measurement("grid_voltage_l1", "g_sync.u_l_rms[0]", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
+    _measurement("grid_voltage_l2", "g_sync.u_l_rms[1]", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
+    _measurement("grid_voltage_l3", "g_sync.u_l_rms[2]", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
+    _measurement("grid_frequency", "grid_pll[0].f", UnitOfFrequency.HERTZ, SensorDeviceClass.FREQUENCY, 2),
+    _measurement("heat_sink_temperature", "db.temp1", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, 1),
+    _measurement(
+        "battery_actuator_temperature", "db.temp2", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, 1
+    ),
+    *(
+        RctSensorEntityDescription(
+            key=f"fault_bits_{index + 1}",
+            translation_key="fault_bits",
+            translation_placeholders={"index": str(index + 1)},
+            objects=(obj,),
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+        )
+        for index, obj in enumerate(FAULT_OBJECTS)
+    ),
+)
+
+FAULTS_SENSOR = RctSensorEntityDescription(key="faults", translation_key="faults", objects=FAULT_OBJECTS)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: RctConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    hub = entry.runtime_data
+    entities: list[SensorEntity] = [RctSensor(hub, description) for description in SENSORS]
+    entities.append(RctFaultsSensor(hub))
+    async_add_entities(entities)
+
+
+class RctSensor(RctEntity, SensorEntity):
+    """A sensor fed by one inverter object."""
+
+    entity_description: RctSensorEntityDescription
+
+    def __init__(self, hub: RctHub, description: RctSensorEntityDescription) -> None:
+        super().__init__(hub, description)
+        self._last_write = float("-inf")
+        self._pending_write: CALLBACK_TYPE | None = None
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._pending_write:
+            self._pending_write()
+            self._pending_write = None
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        description = self.entity_description
+        try:
+            new = description.convert(value)
+        except TypeError, ValueError:
+            return False
+        old = self._attr_native_value
+        if new == old:
+            return False
+        if description.monotonic and (new <= 0 or (old is not None and new < old)):
+            # a 0 or a step back would be counted as a meter reset by the statistics
+            return False
+        self._attr_native_value = new
+        if not description.throttle or old is None:
+            return self._wrote()
+        if self._pending_write:
+            return False  # the scheduled write will publish the latest value
+        wait = self._last_write + THROTTLE_INTERVAL - time.monotonic()
+        if wait <= 0:
+            return self._wrote()
+        self._pending_write = async_call_later(self.hass, wait, self._delayed_write)
+        return False
+
+    def _wrote(self) -> bool:
+        self._last_write = time.monotonic()
+        return True
+
+    @callback
+    def _delayed_write(self, _now: Any) -> None:
+        self._pending_write = None
+        self._last_write = time.monotonic()
+        self.async_write_ha_state()
+
+
+class RctFaultsSensor(RctEntity, SensorEntity):
+    """Active faults in plain text: state is the first fault or "ok", attribute lists all of them."""
+
+    def __init__(self, hub: RctHub) -> None:
+        super().__init__(hub, FAULTS_SENSOR)
+        self._bits = dict.fromkeys(FAULT_OBJECTS, 0)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"faults": [f"{index}: {text}" for index, text in active_faults(list(self._bits.values()))]}
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        if self._bits.get(name) == value and self._attr_native_value is not None:
+            return False
+        self._bits[name] = int(value)
+        faults = active_faults(list(self._bits.values()))
+        self._attr_native_value = faults[0][1] if faults else "ok"
+        return True

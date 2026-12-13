@@ -1,0 +1,175 @@
+"""Stream parser for the RCT Power serial protocol, built on rctclient.
+
+This module must not import Home Assistant: the command line tool in ``tools/``
+loads it directly from its file.
+"""
+
+from __future__ import annotations
+
+import logging
+import struct
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from rctclient.exceptions import FrameCRCMismatch, FrameLengthExceeded, InvalidCommand, RctClientException
+from rctclient.frame import ReceiveFrame, make_frame
+from rctclient.registry import REGISTRY
+from rctclient.types import Command
+from rctclient.utils import decode_value
+
+_LOGGER = logging.getLogger(__name__)
+
+# A frame that stays incomplete over this many reads is dropped (garbage length field).
+MAX_INCOMPLETE_FEEDS = 100
+START_TOKEN = b"+"
+
+
+@dataclass(slots=True)
+class Value:
+    """A decoded response from the inverter."""
+
+    object_id: int
+    name: str
+    value: Any
+
+
+@dataclass(slots=True)
+class ParserStats:
+    """Counters for diagnostics and the periodic log summary."""
+
+    frames: int = 0
+    values: int = 0
+    skipped: int = 0
+    last_skip_reason: str = ""
+    unknown_ids: set[int] = field(default_factory=set)
+
+
+class StreamParser:
+    """Turns raw bytes from the inverter into decoded values.
+
+    The inverter sends responses to every connected client, so the stream also contains answers to
+    requests of other clients (and occasionally their requests). Only responses are decoded.
+    """
+
+    def __init__(self) -> None:
+        self.stats = ParserStats()
+        self._frame = ReceiveFrame()
+        self._pending = bytearray()  # bytes consumed by the current, incomplete frame
+        self._incomplete_feeds = 0
+
+    def reset(self) -> None:
+        """Drop a partially received frame, e.g. after a reconnect."""
+        self._frame = ReceiveFrame()
+        self._pending.clear()
+        self._incomplete_feeds = 0
+
+    def feed(self, data: bytes) -> list[Value]:
+        """Consume bytes and return the values of all frames completed by them."""
+        values: list[Value] = []
+        while data:
+            before = self._frame.consumed_bytes
+            try:
+                consumed = self._frame.consume(data)
+            except (FrameCRCMismatch, FrameLengthExceeded, InvalidCommand) as ex:
+                data = self._resync(data, ex.consumed_bytes, str(ex) or type(ex).__name__)
+                continue
+            except struct.error as ex:
+                # rctclient 0.0.6 raises this for some broken headers (e.g. a zero length field),
+                # without telling how much it consumed
+                data = self._resync(data, self._frame.consumed_bytes - before, f"broken header: {ex}")
+                continue
+            self._pending += data[:consumed]
+            data = data[consumed:]
+            if self._frame.complete():
+                self.stats.frames += 1
+                if (value := self._decode(self._frame)) is not None:
+                    values.append(value)
+                self._frame = ReceiveFrame()
+                self._pending.clear()
+                self._incomplete_feeds = 0
+
+        if START_TOKEN in self._pending:
+            # A frame split across two reads is normal, but not across a hundred.
+            self._incomplete_feeds += 1
+            if self._incomplete_feeds > MAX_INCOMPLETE_FEEDS:
+                self._skip("frame incomplete after many reads")
+                self.reset()
+        else:
+            # only bytes before a start token so far, nothing worth keeping
+            self._pending.clear()
+        return values
+
+    def _resync(self, data: bytes, consumed: int, reason: str) -> bytes:
+        """Drop the broken frame and continue right after its start token.
+
+        The bytes the broken frame swallowed may contain complete frames (e.g. when a stray start
+        token was taken for the beginning of a frame), so they are parsed again.
+        """
+        self._skip(reason)
+        broken = bytes(self._pending) + data[:consumed]
+        rest = data[consumed:]
+        self._frame = ReceiveFrame()
+        self._pending.clear()
+        start = broken.find(START_TOKEN)
+        if start >= 0:
+            return broken[start + 1 :] + rest
+        # cannot happen with a frame that started at a start token, but never loop without progress
+        return rest if consumed else data[1:]
+
+    def _skip(self, reason: str) -> None:
+        self.stats.skipped += 1
+        self.stats.last_skip_reason = reason
+        _LOGGER.debug("Skipping frame: %s", reason)
+
+    def _decode(self, frame: ReceiveFrame) -> Value | None:
+        if not Command.is_response(frame.command):
+            # requests of other clients (READ, WRITE, READ_PERIODICALLY) carry no reading
+            return None
+        try:
+            info = REGISTRY.get_by_id(frame.id)
+            value = decode_value(info.response_data_type, frame.data)
+        except (RctClientException, KeyError, struct.error, ValueError) as ex:
+            if frame.id not in self.stats.unknown_ids:
+                self.stats.unknown_ids.add(frame.id)
+                _LOGGER.debug("Cannot decode id %#010x (%r), ignoring it from now on", frame.id, ex)
+            return None
+        self.stats.values += 1
+        return Value(frame.id, info.name, value)
+
+
+def object_id(name: str) -> int:
+    """Object id for a registry name, raises KeyError for unknown names."""
+    return REGISTRY.get_by_name(name).object_id
+
+
+def read_frame(name: str) -> bytes:
+    """READ request for one object."""
+    return make_frame(command=Command.READ, id=object_id(name))
+
+
+def read_periodically_frame(name: str) -> bytes:
+    """READ_PERIODICALLY request: the inverter answers at once and then every ``pas.period`` seconds."""
+    return make_frame(command=Command.READ_PERIODICALLY, id=object_id(name))
+
+
+# --- recordings -------------------------------------------------------------------------------------
+# A dump file is a sequence of records: time (float64), length (uint32), data, all big-endian.
+# The format is shared with the former rct2mqtt script.
+
+DUMP_HEADER = struct.Struct(">dI")
+
+
+def dump_record(data: bytes, timestamp: float | None = None) -> bytes:
+    """One record of a dump file."""
+    return DUMP_HEADER.pack(time.time() if timestamp is None else timestamp, len(data)) + data
+
+
+def read_dump(path: str) -> list[tuple[float, bytes]]:
+    """All records of a dump file as (timestamp, data)."""
+    records = []
+    with open(path, "rb") as file:
+        while len(header := file.read(DUMP_HEADER.size)) == DUMP_HEADER.size:
+            timestamp, length = DUMP_HEADER.unpack(header)
+            records.append((timestamp, file.read(length)))
+    return records
