@@ -3,6 +3,7 @@ name = "rct-stream"
 version = "0.1.0"
 description = "Home Assistant integration for RCT Power inverters (push based, local)"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.14"
 # Runtime requirement of the integration. Home Assistant installs it from
 # custom_components/rct_stream/manifest.json, keep both in sync.

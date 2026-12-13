@@ -55,3 +55,8 @@ uv run tools/rct_tool.py --help   # record/replay/analyse the raw stream without
 
 Recordings (`*.dump`) contain the serial numbers of your devices: they are ignored by git, do not
 publish them.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Not affiliated with RCT Power GmbH. Protocol handling is based on
+[rctclient](https://github.com/svalouch/python-rctclient).
