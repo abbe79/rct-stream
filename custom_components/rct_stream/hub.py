@@ -28,13 +28,12 @@ class RctHub:
         self.serial: str = entry.unique_id or entry.entry_id
         self.last_values: dict[str, Any] = {}
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
-        self._polled: dict[str, int] = defaultdict(int)  # name -> number of subscriptions wanting polling
+        self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
         self.client = RctClient(
             entry.data[CONF_HOST],
             entry.data[CONF_PORT],
             self._handle_values,
-            periodic=lambda: [name for name, listeners in self._listeners.items() if listeners],
-            polled=lambda: [name for name, count in self._polled.items() if count],
+            wanted=lambda: {name: min(ages) for name, ages in self._max_ages.items() if ages},
         )
 
     @property
@@ -47,22 +46,18 @@ class RctHub:
         )
 
     @callback
-    def subscribe(
-        self, names: tuple[str, ...], listener: Callable[[str, Any], None], poll: bool = False
-    ) -> CALLBACK_TYPE:
-        """Call ``listener(name, value)`` for every new value of the objects. Returns the unsubscribe function."""
+    def subscribe(self, names: tuple[str, ...], listener: Callable[[str, Any], None], max_age: float) -> CALLBACK_TYPE:
+        """Call ``listener(name, value)`` for every new value; keep the objects younger than ``max_age``."""
         bound = [(name, lambda value, name=name: listener(name, value)) for name in names]
         for name, func in bound:
             self._listeners[name].append(func)
-            if poll:
-                self._polled[name] += 1
+            self._max_ages[name].append(max_age)
 
         @callback
         def unsubscribe() -> None:
             for name, func in bound:
                 self._listeners[name].remove(func)
-                if poll:
-                    self._polled[name] -= 1
+                self._max_ages[name].remove(max_age)
 
         return unsubscribe
 

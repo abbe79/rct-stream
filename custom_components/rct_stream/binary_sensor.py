@@ -22,7 +22,7 @@ from .faults import active_faults
 @dataclass(frozen=True, kw_only=True)
 class RctBinarySensorEntityDescription(BinarySensorEntityDescription):
     objects: tuple[str, ...]
-    poll: bool = False
+    fast: bool = False
     expires: bool = True
 
 

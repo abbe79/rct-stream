@@ -51,16 +51,17 @@ async def test_requests_and_values(inverter):
         "127.0.0.1",
         inverter.port,
         lambda values: received.update({v.name: v.value for v in values}),
-        periodic=lambda: ["battery.soc"],
+        wanted=lambda: {"battery.soc": 0.3},
         reconnect_delay=0.05,
+        check_interval=0.05,
     )
     async with running(client):
         await wait_for(lambda: "battery.soc" in received and "inverter_sn" in received)
         assert client.connected
         await inverter.push("g_sync.p_acc_lp", -50.0)
         await wait_for(lambda: received.get("g_sync.p_acc_lp") == -50.0)
-    assert inverter.requested(Command.READ_PERIODICALLY) == ["battery.soc"]
-    assert set(inverter.requested(Command.READ)) == {"inverter_sn", "svnversion", "android_description"}
+    assert inverter.requested(Command.READ_PERIODICALLY) == []
+    assert set(inverter.requested(Command.READ)) == {"inverter_sn", "svnversion", "android_description", "battery.soc"}
 
 
 async def test_reconnects_after_inverter_closes(inverter):
@@ -69,7 +70,6 @@ async def test_reconnects_after_inverter_closes(inverter):
         "127.0.0.1",
         inverter.port,
         lambda values: None,
-        periodic=lambda: ["battery.soc"],
         on_connection=states.append,
         reconnect_delay=0.05,
     )
@@ -78,8 +78,8 @@ async def test_reconnects_after_inverter_closes(inverter):
         await inverter.disconnect_all()
         await wait_for(lambda: inverter.connections == 2 and client.connected)
     assert states[:3] == [True, False, True]
-    # READ_PERIODICALLY is sent again on every connection
-    assert inverter.requested(Command.READ_PERIODICALLY) == ["battery.soc", "battery.soc"]
+    # the device info is read again on every connection
+    assert inverter.requested(Command.READ).count("inverter_sn") == 2
 
 
 async def test_polls_only_missing_values(inverter):
@@ -87,9 +87,9 @@ async def test_polls_only_missing_values(inverter):
         "127.0.0.1",
         inverter.port,
         lambda values: None,
-        polled=lambda: ["g_sync.p_acc_lp"],
+        wanted=lambda: {"g_sync.p_acc_lp": 0.2},
         reconnect_delay=0.05,
-        poll_interval=0.2,
+        check_interval=0.02,
     )
     async with running(client):
         await wait_for(lambda: inverter.requested(Command.READ).count("g_sync.p_acc_lp") >= 2)

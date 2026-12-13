@@ -50,11 +50,11 @@ def state(hass: HomeAssistant, key: str):
 
 async def test_entities_and_requests(hass: HomeAssistant, hub) -> None:
     assert state(hass, "battery_soc").state == STATE_UNAVAILABLE
-    # only enabled entities are requested
-    periodic = set(hub.client._periodic())
-    assert {"battery.soc", "g_sync.p_acc_lp", "energy.e_load_total", "fault[3].flt"} <= periodic
-    assert "g_sync.u_l_rms[0]" not in periodic
-    assert set(hub.client._polled()) == {
+    # only objects of enabled entities are wanted, fast ones with a short maximum age
+    wanted = hub.client._wanted()
+    assert {"battery.soc", "g_sync.p_acc_lp", "energy.e_load_total", "fault[3].flt"} <= wanted.keys()
+    assert "g_sync.u_l_rms[0]" not in wanted
+    assert {name for name, age in wanted.items() if age == 5} == {
         "g_sync.p_acc_lp",
         "dc_conv.dc_conv_struct[0].p_dc_lp",
         "dc_conv.dc_conv_struct[1].p_dc_lp",

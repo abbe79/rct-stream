@@ -5,13 +5,14 @@ directly to the inverter over the local network (TCP port 8899).
 
 ## How it differs from the core "RCT Power" integration
 
-- **Push instead of polling every 30 s.** The connection stays open; the inverter sends values on
-  its own (`READ_PERIODICALLY`). Fast values (battery, PV, house consumption) are additionally
-  read every 5 s.
-- **Plays well with other clients.** The inverter sends its responses to every connected client.
-  This integration uses all of them, including answers to requests of other devices (e.g. a heating
-  rod controller or an EV charger), and only asks for what did not arrive anyway. It never changes
-  the inverter's settings (not even `pas.period`, which is shared by all clients).
+- **Push instead of polling every 30 s.** The connection stays open and every value the inverter
+  sends is used, including the answers to requests of other devices (the inverter sends its
+  responses to all connected clients, e.g. to a heating rod controller or an EV charger).
+- **Asks only for what is missing.** A value is read actively only if nobody brought it within its
+  maximum age: 5 s for battery, PV and house consumption power, 45 s for everything else.
+- **Leaves the inverter alone.** No settings are written, and no periodic subscriptions
+  (`READ_PERIODICALLY`) are made: the inverter keeps at most 64 of them for all clients together,
+  and other devices may depend on them.
 - **Writes only what changed.** Power values are rounded to 10 W and written at most every 5 s,
   energy counters are rounded to 10 Wh and ignore implausible drops to 0.
 - **Faults in plain text** (work in progress) besides a problem binary sensor.
@@ -32,8 +33,7 @@ battery temperature, state of health and cycles, fault (binary) and faults (text
 Many more values (grid power and voltages, frequency, phase loads, battery voltage/current and
 limits, daily counters, heat sink temperatures, raw fault bits) are available but disabled. Enable
 them in the UI: the integration reloads and from then on requests those values too. Only values of
-enabled entities are requested; the inverter accepts at most 64 periodic requests from all clients
-together.
+enabled entities are requested.
 
 ## Limits
 

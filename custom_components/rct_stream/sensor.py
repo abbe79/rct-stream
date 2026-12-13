@@ -53,13 +53,13 @@ class RctSensorEntityDescription(SensorEntityDescription):
 
     objects: tuple[str, ...]
     convert: Callable[[Any], Any] = lambda value: value
-    poll: bool = False  # read actively every few seconds (see client.RctClient)
+    fast: bool = False  # keep at most MAX_AGE_FAST old instead of MAX_AGE (see client.RctClient)
     throttle: bool = False  # write at most every THROTTLE_INTERVAL seconds
     expires: bool = True  # unavailable after UNAVAILABLE_AFTER without value
     monotonic: bool = False  # drop 0 and values lower than the last one (lifetime energy counters)
 
 
-def _power(key: str, obj: str, *, enabled: bool = False, poll: bool = False) -> RctSensorEntityDescription:
+def _power(key: str, obj: str, *, enabled: bool = False, fast: bool = False) -> RctSensorEntityDescription:
     return RctSensorEntityDescription(
         key=key,
         translation_key=key,
@@ -69,7 +69,7 @@ def _power(key: str, obj: str, *, enabled: bool = False, poll: bool = False) -> 
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_enabled_default=enabled,
-        poll=poll,
+        fast=fast,
         throttle=True,
     )
 
@@ -117,10 +117,10 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
     ),
     # discharging positive, charging negative (as the inverter reports it)
-    _power("battery_power", "g_sync.p_acc_lp", enabled=True, poll=True),
-    _power("pv_power_a", "dc_conv.dc_conv_struct[0].p_dc_lp", enabled=True, poll=True),
-    _power("pv_power_b", "dc_conv.dc_conv_struct[1].p_dc_lp", enabled=True, poll=True),
-    _power("house_power", "g_sync.p_ac_load_sum_lp", enabled=True, poll=True),
+    _power("battery_power", "g_sync.p_acc_lp", enabled=True, fast=True),
+    _power("pv_power_a", "dc_conv.dc_conv_struct[0].p_dc_lp", enabled=True, fast=True),
+    _power("pv_power_b", "dc_conv.dc_conv_struct[1].p_dc_lp", enabled=True, fast=True),
+    _power("house_power", "g_sync.p_ac_load_sum_lp", enabled=True, fast=True),
     _energy("pv_energy_a", "energy.e_dc_total[0]", enabled=True),
     _energy("pv_energy_b", "energy.e_dc_total[1]", enabled=True),
     _energy("battery_energy_charged", "battery.stored_energy", enabled=True),

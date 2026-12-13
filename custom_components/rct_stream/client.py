@@ -6,17 +6,17 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Mapping
 
 from .const import (
+    CHECK_INTERVAL,
     CONNECT_TIMEOUT,
     INFO_OBJECTS,
     MAX_RECONNECT_DELAY,
-    POLL_INTERVAL,
     READ_TIMEOUT,
     RECONNECT_DELAY,
 )
-from .protocol import StreamParser, Value, read_frame, read_periodically_frame
+from .protocol import StreamParser, Value, read_frame
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,15 +24,15 @@ _LOGGER = logging.getLogger(__name__)
 class RctClient:
     """Keeps a connection to the inverter and hands every decoded value to ``on_values``.
 
-    ``periodic()`` and ``polled()`` return the object names to request; they are evaluated on every
-    connect (periodic) and on every poll cycle (polled), so newly enabled entities are picked up.
+    ``wanted()`` returns the objects to keep fresh as {name: maximum age in seconds}. It is evaluated
+    on every check, so newly enabled entities are picked up at once.
 
-    - Periodic objects are requested once per connection with READ_PERIODICALLY. The inverter then
-      sends them every ``pas.period`` seconds (30 s by default; this client never changes it, the
-      setting is shared with all other clients).
-    - Polled objects are additionally read with READ every ``poll_interval`` seconds, but only if no
-      value arrived in the meantime (the inverter sends responses to all clients, so requests of
-      other clients count as well).
+    The inverter sends its responses to all connected clients, so values requested by other
+    devices count as well. Only when an object got older than its maximum age, it is read once with
+    READ. READ_PERIODICALLY is deliberately not used: its list holds at most 64 objects for the
+    whole device, all clients share it, and in practice it is often full already (an object that
+    did not make it into the list is answered once and never again, and a free slot taken here may
+    be missing for another device later).
     """
 
     def __init__(
@@ -41,28 +41,28 @@ class RctClient:
         port: int,
         on_values: Callable[[list[Value]], None],
         *,
-        periodic: Callable[[], Iterable[str]] = tuple,
-        polled: Callable[[], Iterable[str]] = tuple,
+        wanted: Callable[[], Mapping[str, float]] = dict,
         on_connection: Callable[[bool], None] | None = None,
         reconnect_delay: float = RECONNECT_DELAY,
         max_reconnect_delay: float = MAX_RECONNECT_DELAY,
         read_timeout: float = READ_TIMEOUT,
-        poll_interval: float = POLL_INTERVAL,
+        check_interval: float = CHECK_INTERVAL,
     ) -> None:
         self.host = host
         self.port = port
         self.parser = StreamParser()
         self.connected = False
         self.connections = 0
+        self.requests_sent = 0
         self.last_seen: dict[str, float] = {}  # object name -> time.monotonic()
+        self._last_requested: dict[str, float] = {}
         self._on_values = on_values
-        self._periodic = periodic
-        self._polled = polled
+        self._wanted = wanted
         self._on_connection = on_connection
         self._reconnect_delay = reconnect_delay
         self._max_reconnect_delay = max_reconnect_delay
         self._read_timeout = read_timeout
-        self._poll_interval = poll_interval
+        self._check_interval = check_interval
 
     async def run(self) -> None:
         """Connect and read forever, until cancelled."""
@@ -97,9 +97,7 @@ class RctClient:
         poll_task: asyncio.Task | None = None
         received = False
         try:
-            requests = [read_frame(name) for name in INFO_OBJECTS]
-            requests += [read_periodically_frame(name) for name in sorted(set(self._periodic()))]
-            writer.write(b"".join(requests))
+            writer.write(b"".join(read_frame(name) for name in INFO_OBJECTS))
             await writer.drain()
             poll_task = asyncio.create_task(self._poll(writer), name="rct_stream poll")
             while True:
@@ -130,19 +128,27 @@ class RctClient:
         self._on_values(values)
 
     async def _poll(self, writer: asyncio.StreamWriter) -> None:
-        # a little slack, so a value that arrives at a steady 5 s interval is not requested again
-        slack = min(0.5, self._poll_interval / 10)
+        # Give the traffic of the other clients a moment before asking for anything ourselves.
+        self._last_requested = dict.fromkeys(self._wanted(), time.monotonic())
         while True:
-            await asyncio.sleep(self._poll_interval)
-            now = time.monotonic()
-            frames = [
-                read_frame(name)
-                for name in sorted(set(self._polled()))
-                if now - self.last_seen.get(name, float("-inf")) >= self._poll_interval - slack
-            ]
-            if frames:
+            await asyncio.sleep(self._check_interval)
+            if frames := self._due_requests(time.monotonic()):
                 writer.write(b"".join(frames))
                 await writer.drain()
+
+    def _due_requests(self, now: float) -> list[bytes]:
+        frames = []
+        # slack, so a value arriving at a steady interval equal to its maximum age is not requested
+        slack = min(0.5, self._check_interval / 2)
+        for name, max_age in sorted(self._wanted().items()):
+            if now - self.last_seen.get(name, float("-inf")) < max_age - slack:
+                continue
+            if now - self._last_requested.get(name, float("-inf")) < max_age:
+                continue  # asked recently, the answer may still be on its way (or never comes)
+            self._last_requested[name] = now
+            frames.append(read_frame(name))
+        self.requests_sent += len(frames)
+        return frames
 
     def _set_connected(self, connected: bool) -> None:
         if connected != self.connected:
