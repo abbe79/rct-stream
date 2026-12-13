@@ -28,7 +28,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 
 from . import RctConfigEntry
-from .const import FAULT_OBJECTS, THROTTLE_INTERVAL
+from .const import FAULT_OBJECTS, STEP_BACK_CONFIRMATIONS, THROTTLE_INTERVAL
 from .device import OPERATING_STATES
 from .entity import RctEntity
 from .faults import FaultWords
@@ -57,7 +57,7 @@ class RctSensorEntityDescription(SensorEntityDescription):
     fast: bool = False  # keep at most MAX_AGE_FAST old instead of MAX_AGE (see client.RctClient)
     throttle: bool = False  # write at most every THROTTLE_INTERVAL seconds
     expires: bool = True  # unavailable after UNAVAILABLE_AFTER without value
-    monotonic: bool = False  # drop 0 and values lower than the last one (lifetime energy counters)
+    monotonic: bool = False  # drop 0 and unconfirmed steps back (lifetime energy counters, see const)
 
 
 def _power(key: str, obj: str, *, enabled: bool = False, fast: bool = False) -> RctSensorEntityDescription:
@@ -236,6 +236,7 @@ class RctSensor(RctEntity, SensorEntity):
         super().__init__(hub, description)
         self._last_write = float("-inf")
         self._pending_write: CALLBACK_TYPE | None = None
+        self._steps_back = 0  # lower values in a row (monotonic counters)
 
     async def async_will_remove_from_hass(self) -> None:
         if self._pending_write:
@@ -249,10 +250,9 @@ class RctSensor(RctEntity, SensorEntity):
         except TypeError, ValueError:
             return False
         old = self._attr_native_value
-        if new == old:
+        if description.monotonic and not self._accept_counter(new, old):
             return False
-        if description.monotonic and (new <= 0 or (old is not None and new < old)):
-            # a 0 or a step back would be counted as a meter reset by the statistics
+        if new == old:
             return False
         self._attr_native_value = new
         if not description.throttle or old is None:
@@ -264,6 +264,22 @@ class RctSensor(RctEntity, SensorEntity):
             return self._wrote()
         self._pending_write = async_call_later(self.hass, wait, self._delayed_write)
         return False
+
+    def _accept_counter(self, new: float, old: float | None) -> bool:
+        """Whether a lifetime counter takes ``new``.
+
+        The statistics count every step back as a meter reset, so a 0 is never taken and a lower value
+        only once it came ``STEP_BACK_CONFIRMATIONS`` times in a row: then the counter was really reset
+        (or the last value was the outlier), and holding on to the old value would freeze the sensor.
+        """
+        if new <= 0:
+            return False
+        if old is not None and new < old:
+            self._steps_back += 1
+            if self._steps_back < STEP_BACK_CONFIRMATIONS:
+                return False
+        self._steps_back = 0
+        return True
 
     def _wrote(self) -> bool:
         self._last_write = time.monotonic()

@@ -16,7 +16,8 @@ directly to the inverter over the local network (TCP port 8899).
   (`READ_PERIODICALLY`) are made: the inverter keeps at most 64 of them for all clients together,
   and other devices may depend on them.
 - **Writes only what changed.** Power values are rounded to 10 W and written at most every 5 s,
-  energy counters are rounded to 10 Wh and ignore implausible drops to 0.
+  energy counters are rounded to 10 Wh, ignore drops to 0 and take over a lower value only after it
+  came three times in a row.
 - **Faults in plain text** besides a problem binary sensor.
 
 ## Installation

@@ -27,6 +27,10 @@ MAX_AGE: Final = 45  # s, everything else
 FREE_RETRIES: Final = 3
 MAX_RETRY_INTERVAL: Final = 300  # s
 
+# A lifetime energy counter accepts a lower value only after it came this many times in a row: a single
+# outlier is ignored, a real reset (e.g. new battery) is taken over instead of freezing the sensor.
+STEP_BACK_CONFIRMATIONS: Final = 3
+
 # Power values are written to the state machine at most this often (the last value wins).
 THROTTLE_INTERVAL: Final = 5  # s
 # An entity becomes unavailable without a value for this long (energy counters never expire).

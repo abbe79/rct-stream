@@ -101,6 +101,30 @@ async def test_energy_counter_ignores_zero_and_steps_back(hass: HomeAssistant, h
     assert state(hass, "house_energy").state == "1010"
 
 
+async def feed_counter(hass: HomeAssistant, hub, *values: float) -> str:
+    for value in values:
+        hub._handle_values([Value(0, "energy.e_load_total", value)])
+    await hass.async_block_till_done()
+    return state(hass, "house_energy").state
+
+
+async def test_energy_counter_recovers_from_an_outlier(hass: HomeAssistant, hub) -> None:
+    """A single wrong, too high value must not freeze the counter until it is reached again."""
+    assert await feed_counter(hass, hub, 1000.0, 9_000_000.0) == "9000000"
+    assert await feed_counter(hass, hub, 1010.0, 1020.0) == "9000000"  # could still be outliers
+    assert await feed_counter(hass, hub, 1030.0) == "1030"  # third lower value in a row: taken over
+    assert await feed_counter(hass, hub, 1040.0) == "1040"
+
+
+async def test_energy_counter_takes_over_a_reset(hass: HomeAssistant, hub) -> None:
+    assert await feed_counter(hass, hub, 30_000_000.0, 50.0, 0.0, 60.0, 70.0) == "70"
+
+
+async def test_energy_counter_steps_back_must_be_in_a_row(hass: HomeAssistant, hub) -> None:
+    # two outliers, interrupted by a regular value: the count starts over
+    assert await feed_counter(hass, hub, 1000.0, 500.0, 500.0, 1010.0, 500.0, 500.0) == "1010"
+
+
 async def test_power_is_throttled(hass: HomeAssistant, hub, freezer) -> None:
     hub._handle_values([Value(0, "g_sync.p_acc_lp", 100.0)])
     await hass.async_block_till_done()
