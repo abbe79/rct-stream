@@ -175,3 +175,17 @@ def test_answered_objects_never_back_off():
                 client._handle(response("g_sync.p_acc_lp", 1.0))  # the inverter answers at once
     assert asked == list(range(0, 100, 5))
     assert client.unanswered == {}
+
+
+async def test_reconnect_ends_the_backoff(inverter):
+    """Requests lost on a hanging connection must not delay the values on the next one."""
+    client = RctClient("127.0.0.1", inverter.port, lambda values: None, reconnect_delay=0.05, check_interval=0.05)
+    client.unanswered["g_sync.p_acc_lp"] = 10
+    task = asyncio.create_task(client.run())
+    try:
+        await wait_for(lambda: client.connected)
+        assert client.unanswered == {}
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
