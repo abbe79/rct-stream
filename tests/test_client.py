@@ -2,13 +2,15 @@
 
 import asyncio
 import contextlib
+import itertools
+from unittest.mock import patch
 
 import pytest
 from rctclient.types import Command
 
 from custom_components.rct_stream.client import RctClient, async_probe
 
-from .fake_inverter import FakeInverter
+from .fake_inverter import FakeInverter, response
 
 pytestmark = pytest.mark.usefixtures("socket_enabled")
 
@@ -138,3 +140,38 @@ async def test_error_in_consumer_keeps_the_connection(inverter, caplog):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+
+
+def test_unanswered_object_is_asked_ever_more_rarely():
+    client = RctClient("192.0.2.1", 8899, lambda values: None, wanted=lambda: {"g_sync.p_acc_lp": 5.0})
+    asked = [t for t in range(0, 600) if client._due_requests(float(t))]
+    # three retries at the normal interval, then 10, 20, 40, 80, 160 s, then every 300 s
+    assert asked[:9] == [0, 5, 10, 15, 25, 45, 85, 165, 325]
+    assert all(later - earlier == 300 for earlier, later in itertools.pairwise(asked[8:]))
+    assert client.unanswered == {"g_sync.p_acc_lp": len(asked)}
+
+
+def test_a_value_ends_the_backoff():
+    client = RctClient("192.0.2.1", 8899, lambda values: None, wanted=lambda: {"g_sync.p_acc_lp": 5.0})
+    for t in range(0, 100):
+        client._due_requests(float(t))
+    assert client.unanswered["g_sync.p_acc_lp"] > 3
+    # a value arrives, e.g. requested by another client; it gets stale at the normal rate again
+    with patch("time.monotonic", return_value=100.0):
+        client._handle(response("g_sync.p_acc_lp", 1.0))
+    assert client.unanswered == {}
+    asked = [t for t in range(100, 160) if client._due_requests(float(t))]
+    # normal interval again; still no answer to our own requests, so the backoff starts over
+    assert asked == [105, 110, 115, 120, 130, 150]
+
+
+def test_answered_objects_never_back_off():
+    client = RctClient("192.0.2.1", 8899, lambda values: None, wanted=lambda: {"g_sync.p_acc_lp": 5.0})
+    asked = []
+    for t in range(0, 100):
+        if client._due_requests(float(t)):
+            asked.append(t)
+            with patch("time.monotonic", return_value=float(t) + 0.2):
+                client._handle(response("g_sync.p_acc_lp", 1.0))  # the inverter answers at once
+    assert asked == list(range(0, 100, 5))
+    assert client.unanswered == {}

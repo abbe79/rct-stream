@@ -11,8 +11,10 @@ from collections.abc import Callable, Mapping
 from .const import (
     CHECK_INTERVAL,
     CONNECT_TIMEOUT,
+    FREE_RETRIES,
     INFO_OBJECTS,
     MAX_RECONNECT_DELAY,
+    MAX_RETRY_INTERVAL,
     READ_TIMEOUT,
     RECONNECT_DELAY,
 )
@@ -33,6 +35,9 @@ class RctClient:
     whole device, all clients share it, and in practice it is often full already (an object that
     did not make it into the list is answered once and never again, and a free slot taken here may
     be missing for another device later).
+
+    An object that stays unanswered is asked again ``FREE_RETRIES`` times at its normal interval, then
+    with the interval doubling each time, up to ``max_retry_interval``. Any value of it ends the backoff.
     """
 
     def __init__(
@@ -47,6 +52,7 @@ class RctClient:
         max_reconnect_delay: float = MAX_RECONNECT_DELAY,
         read_timeout: float = READ_TIMEOUT,
         check_interval: float = CHECK_INTERVAL,
+        max_retry_interval: float = MAX_RETRY_INTERVAL,
     ) -> None:
         self.host = host
         self.port = port
@@ -56,6 +62,7 @@ class RctClient:
         self.requests_sent = 0
         self.last_seen: dict[str, float] = {}  # object name -> time.monotonic()
         self._last_requested: dict[str, float] = {}
+        self.unanswered: dict[str, int] = {}  # object name -> requests without a value since
         self._on_values = on_values
         self._wanted = wanted
         self._on_connection = on_connection
@@ -63,6 +70,7 @@ class RctClient:
         self._max_reconnect_delay = max_reconnect_delay
         self._read_timeout = read_timeout
         self._check_interval = check_interval
+        self._max_retry_interval = max_retry_interval
 
     async def run(self) -> None:
         """Connect and read forever, until cancelled."""
@@ -125,6 +133,8 @@ class RctClient:
         now = time.monotonic()
         for value in values:
             self.last_seen[value.name] = now
+            if self.unanswered.pop(value.name, 0) > FREE_RETRIES:
+                _LOGGER.debug("%s answered again, back to its normal interval", value.name)
         try:
             self._on_values(values)
         except Exception:
@@ -147,12 +157,23 @@ class RctClient:
         for name, max_age in sorted(self._wanted().items()):
             if now - self.last_seen.get(name, float("-inf")) < max_age - slack:
                 continue
-            if now - self._last_requested.get(name, float("-inf")) < max_age:
+            if now - self._last_requested.get(name, float("-inf")) < self._retry_interval(name, max_age):
                 continue  # asked recently, the answer may still be on its way (or never comes)
             self._last_requested[name] = now
+            self.unanswered[name] = self.unanswered.get(name, 0) + 1
+            if self.unanswered[name] == FREE_RETRIES + 1:
+                _LOGGER.debug("%s not answered %d times, asking ever more rarely", name, FREE_RETRIES)
             frames.append(read_frame(name))
         self.requests_sent += len(frames)
         return frames
+
+    def _retry_interval(self, name: str, max_age: float) -> float:
+        """How long to wait after the last request of ``name`` before asking again."""
+        extra = self.unanswered.get(name, 0) - FREE_RETRIES
+        if extra <= 0:
+            return max_age
+        # the exponent is capped, the counter of a never answered object grows without limit
+        return min(max_age * 2 ** min(extra, 20), max(max_age, self._max_retry_interval))
 
     def _set_connected(self, connected: bool) -> None:
         if connected != self.connected:

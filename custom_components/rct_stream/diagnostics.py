@@ -19,6 +19,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RctConf
     return {
         "connected": client.connected,
         "connections": client.connections,
+        "requests_sent": client.requests_sent,
+        # objects requested without an answer since (the inverter may not know them)
+        "unanswered": dict(sorted(client.unanswered.items())),
         "parser": {
             "frames": stats.frames,
             "values": stats.values,
