@@ -136,11 +136,16 @@ async def test_faults(hass: HomeAssistant, hub) -> None:
     hub._handle_values([Value(0, name, 0) for name in ("fault[0].flt", "fault[1].flt", "fault[2].flt", "fault[3].flt")])
     await hass.async_block_till_done()
     assert state(hass, "fault").state == "off"
-    assert state(hass, "faults").state == "ok"
+    assert state(hass, "faults").state == "OK"
     hub._handle_values([Value(0, "fault[0].flt", 1 << 25), Value(0, "fault[3].flt", 1 << 1)])
     await hass.async_block_till_done()
     assert state(hass, "fault").state == "on"
-    assert state(hass, "faults").attributes["faults"] == ["25: Fault 25", "97: Fault 97"]
+    assert state(hass, "faults").state == "Insulation resistance too low or implausible"
+    assert state(hass, "faults").attributes["faults"] == [
+        "25: Insulation resistance too low or implausible",
+        "97: Main PIC software does not start",
+    ]
+    assert state(hass, "fault").attributes["faults"] == state(hass, "faults").attributes["faults"]
 
 
 async def test_unload(hass: HomeAssistant, entry, hub) -> None:

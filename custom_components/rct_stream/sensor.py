@@ -268,7 +268,7 @@ class RctSensor(RctEntity, SensorEntity):
 
 
 class RctFaultsSensor(RctEntity, SensorEntity):
-    """Active faults in plain text: state is the first fault or "ok", attribute lists all of them."""
+    """Active faults in plain text: state is the first fault or "OK", attribute lists all of them."""
 
     def __init__(self, hub: RctHub) -> None:
         super().__init__(hub, FAULTS_SENSOR)
@@ -283,5 +283,5 @@ class RctFaultsSensor(RctEntity, SensorEntity):
             return False
         self._bits[name] = int(value)
         faults = active_faults(list(self._bits.values()))
-        self._attr_native_value = faults[0][1] if faults else "ok"
+        self._attr_native_value = faults[0][1] if faults else "OK"
         return True

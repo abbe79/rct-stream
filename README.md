@@ -15,7 +15,7 @@ directly to the inverter over the local network (TCP port 8899).
   and other devices may depend on them.
 - **Writes only what changed.** Power values are rounded to 10 W and written at most every 5 s,
   energy counters are rounded to 10 Wh and ignore implausible drops to 0.
-- **Faults in plain text** (work in progress) besides a problem binary sensor.
+- **Faults in plain text** besides a problem binary sensor.
 
 ## Installation
 
