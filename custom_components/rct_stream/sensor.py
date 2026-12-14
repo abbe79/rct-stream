@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -22,6 +23,7 @@ from homeassistant.const import (
     UnitOfFrequency,
     UnitOfPower,
     UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -46,6 +48,11 @@ def to_percent(value: float) -> int:
 
 def to_percent_1(value: float) -> float:
     return round(value * 100, 1)
+
+
+def to_datetime(value: int) -> datetime | None:
+    """A Unix timestamp in real UTC (as the RCT app shows it; unlike the inverter clock flash_rtc.time_stamp)."""
+    return datetime.fromtimestamp(value, UTC) if value else None
 
 
 def rounded(digits: int) -> Callable[[float], float]:
@@ -165,7 +172,24 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=sorted(set(OPERATING_STATES.values())),
     ),
+    RctSensorEntityDescription(
+        key="battery_next_calibration",
+        translation_key="battery_next_calibration",
+        objects=("power_mng.bat_next_calib_date",),
+        convert=to_datetime,
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
     # --- disabled by default ---
+    RctSensorEntityDescription(
+        key="battery_calibration_interval",
+        translation_key="battery_calibration_interval",
+        objects=("power_mng.bat_calib_reqularity",),
+        convert=int,
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        device_class=SensorDeviceClass.DURATION,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
     _power("grid_power", "g_sync.p_ac_grid_sum_lp"),
     _power("inverter_power", "g_sync.p_ac_sum_lp"),
     _power("house_power_l1", "g_sync.p_ac_load[0]"),

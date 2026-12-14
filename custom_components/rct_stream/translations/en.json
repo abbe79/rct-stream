@@ -68,6 +68,12 @@
       "battery_cycles": {
         "name": "Battery cycles"
       },
+      "battery_next_calibration": {
+        "name": "Next battery calibration"
+      },
+      "battery_calibration_interval": {
+        "name": "Battery calibration interval"
+      },
       "grid_power": {
         "name": "Grid power"
       },

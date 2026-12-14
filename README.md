@@ -31,11 +31,11 @@ directly to the inverter over the local network (TCP port 8899).
 
 Enabled by default: battery state of charge, battery power (discharging positive), PV power and
 energy per string, house consumption (power and energy), battery energy charged/discharged,
-battery temperature, state of health and cycles, operating state, fault (binary) and faults
-(text). The device shows the model derived from the serial number and the firmware version.
+battery temperature, state of health and cycles, next battery calibration, operating state, fault
+(binary) and faults (text). The device shows the model derived from the serial number and the firmware version.
 
 Many more values (grid power and voltages, frequency, phase loads, battery voltage/current and
-limits, daily counters, heat sink temperatures, raw fault bits) are available but disabled. Enable
+limits, battery calibration interval, daily counters, heat sink temperatures, raw fault bits) are available but disabled. Enable
 them in the UI: the integration reloads and from then on requests those values too. Only values of
 enabled entities are requested.
 

@@ -245,6 +245,16 @@ EXPECTED_GERMAN = {
 }
 
 
+async def test_next_battery_calibration(hass: HomeAssistant, hub) -> None:
+    # the RCT app shows this as 2027-01-15 15:01 in Germany (CET): real UTC
+    hub._handle_values([Value(0, "power_mng.bat_next_calib_date", 1800021660)])
+    await hass.async_block_till_done()
+    assert state(hass, "battery_next_calibration").state == "2027-01-15T14:01:00+00:00"
+    hub._handle_values([Value(0, "power_mng.bat_next_calib_date", 0)])
+    await hass.async_block_till_done()
+    assert state(hass, "battery_next_calibration").state == "unknown"
+
+
 async def test_operating_state_and_device(hass: HomeAssistant, hub) -> None:
     hub._handle_values([Value(0, "prim_sm.state", 13)])
     await hass.async_block_till_done()

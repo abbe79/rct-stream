@@ -68,6 +68,12 @@
       "battery_cycles": {
         "name": "Akku Zyklen"
       },
+      "battery_next_calibration": {
+        "name": "Nächste Akkukalibrierung"
+      },
+      "battery_calibration_interval": {
+        "name": "Akku Kalibrierintervall"
+      },
       "grid_power": {
         "name": "Netzleistung"
       },
