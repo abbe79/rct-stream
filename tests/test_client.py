@@ -103,6 +103,44 @@ async def test_polls_only_missing_values(inverter):
         assert inverter.requested(Command.READ).count("g_sync.p_acc_lp") <= polls + 1
 
 
+async def test_keepalive_when_others_keep_values_fresh(inverter):
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        wanted=lambda: {"g_sync.p_acc_lp": 0.2},
+        reconnect_delay=0.05,
+        check_interval=0.02,
+        keepalive_interval=0.15,
+    )
+    async with running(client):
+        await wait_for(lambda: client.connected)
+        # someone else's traffic brings the wanted value: only the keepalive is sent
+        for _ in range(25):
+            await inverter.push("g_sync.p_acc_lp", 1.0)
+            await asyncio.sleep(0.02)
+    serials = inverter.requested(Command.READ).count("inverter_sn")
+    assert 2 <= serials <= 6  # one on connect, then about every 0.15 s
+    assert inverter.requested(Command.READ).count("g_sync.p_acc_lp") <= 1
+    assert inverter.connections == 1
+
+
+async def test_no_keepalive_while_polling(inverter):
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        wanted=lambda: {"g_sync.p_acc_lp": 0.05},
+        reconnect_delay=0.05,
+        check_interval=0.02,
+        keepalive_interval=0.15,
+    )
+    async with running(client):
+        await asyncio.sleep(0.5)
+    assert inverter.requested(Command.READ).count("inverter_sn") == 1
+    assert inverter.requested(Command.READ).count("g_sync.p_acc_lp") >= 3
+
+
 async def test_backoff_when_unreachable():
     client = RctClient("127.0.0.1", 1, lambda values: None, reconnect_delay=0.01, max_reconnect_delay=0.04)
     async with running(client):

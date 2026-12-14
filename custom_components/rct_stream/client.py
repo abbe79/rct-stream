@@ -13,6 +13,7 @@ from .const import (
     CONNECT_TIMEOUT,
     FREE_RETRIES,
     INFO_OBJECTS,
+    KEEPALIVE_INTERVAL,
     MAX_RECONNECT_DELAY,
     MAX_RETRY_INTERVAL,
     READ_TIMEOUT,
@@ -38,6 +39,9 @@ class RctClient:
 
     An object that stays unanswered is asked again ``FREE_RETRIES`` times at its normal interval, then
     with the interval doubling each time, up to ``max_retry_interval``. Any value of it ends the backoff.
+
+    The inverter closes connections that stayed silent from the client's side for about 5 minutes. When
+    nothing was sent for ``keepalive_interval``, the serial number is read to keep the connection open.
     """
 
     def __init__(
@@ -53,6 +57,7 @@ class RctClient:
         read_timeout: float = READ_TIMEOUT,
         check_interval: float = CHECK_INTERVAL,
         max_retry_interval: float = MAX_RETRY_INTERVAL,
+        keepalive_interval: float = KEEPALIVE_INTERVAL,
     ) -> None:
         self.host = host
         self.port = port
@@ -71,6 +76,8 @@ class RctClient:
         self._read_timeout = read_timeout
         self._check_interval = check_interval
         self._max_retry_interval = max_retry_interval
+        self._keepalive_interval = keepalive_interval
+        self._last_sent = 0.0  # time.monotonic() of the last write on the current connection
 
     async def run(self) -> None:
         """Connect and read forever, until cancelled."""
@@ -109,6 +116,7 @@ class RctClient:
         try:
             writer.write(b"".join(read_frame(name) for name in INFO_OBJECTS))
             await writer.drain()
+            self._last_sent = time.monotonic()
             poll_task = asyncio.create_task(self._poll(writer), name="rct_stream poll")
             while True:
                 async with asyncio.timeout(self._read_timeout):
@@ -148,9 +156,15 @@ class RctClient:
         self._last_requested = dict.fromkeys(self._wanted(), time.monotonic())
         while True:
             await asyncio.sleep(self._check_interval)
-            if frames := self._due_requests(time.monotonic()):
+            now = time.monotonic()
+            frames = self._due_requests(now)
+            if not frames and now - self._last_sent >= self._keepalive_interval:
+                frames = [read_frame(INFO_OBJECTS[0])]
+                self.requests_sent += 1
+            if frames:
                 writer.write(b"".join(frames))
                 await writer.drain()
+                self._last_sent = now
 
     def _due_requests(self, now: float) -> list[bytes]:
         frames = []

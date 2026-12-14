@@ -11,12 +11,15 @@ DEFAULT_NAME: Final = "RCT Power"
 CONNECT_TIMEOUT: Final = 10  # s
 # The inverter sends something every few seconds; without data for this long the connection is dropped.
 READ_TIMEOUT: Final = 35  # s
-# Pause before reconnecting. The inverter closes connections on its own about every 5 minutes;
-# do not hammer it with connection attempts.
+# Pause before reconnecting; do not hammer the inverter with connection attempts.
 RECONNECT_DELAY: Final = 10  # s
 MAX_RECONNECT_DELAY: Final = 60  # s
 # How often the client checks for objects that got too old (see client.RctClient).
 CHECK_INTERVAL: Final = 1  # s
+# The inverter closes a connection over which the client sent nothing for about 5 minutes, even while it
+# keeps sending data. When the traffic of other clients keeps every wanted value fresh, the client would
+# send nothing at all: after this long without sending, it reads the serial number as a keepalive.
+KEEPALIVE_INTERVAL: Final = 240  # s
 # Maximum age of a value before it is read actively (unless any client's traffic brought it).
 MAX_AGE_FAST: Final = 5  # s, power values shown live
 # Above pas.period (30 s, values arrive every ~31 s): values already sent periodically for other
