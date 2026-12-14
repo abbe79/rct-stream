@@ -259,3 +259,21 @@ async def test_operating_state_and_device(hass: HomeAssistant, hub) -> None:
     await hass.async_block_till_done()
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, SERIAL), hub.entry.entry_id)
     assert device.sw_version == "2.3.5689"
+
+
+async def test_foreign_inverter_raises_a_repair_issue(hass: HomeAssistant, hub, entry, caplog) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    issue_id = f"foreign_inverter_{entry.entry_id}"
+    hub._handle_values([Value(0, "inverter_sn", SERIAL)])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert hub.foreign_serials == set()
+
+    hub._handle_values([Value(0, "inverter_sn", "0065B4029999"), Value(0, "inverter_sn", "0065B4029999")])
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "foreign_inverter"
+    assert issue.severity == ir.IssueSeverity.WARNING
+    assert hub.foreign_serials == {"0065B4029999"}
+    assert hub.last_values["inverter_sn"] == SERIAL  # the own serial is kept
+    assert caplog.text.count("another inverter") == 1  # logged once per foreign serial

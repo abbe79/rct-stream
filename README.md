@@ -42,8 +42,15 @@ enabled entities are requested.
 ## Limits
 
 The inverter handles only a few simultaneous connections; with too many clients (including the
-RCT Power app) responses may get lost. The inverter closes connections on its own about every
-5 minutes; the integration reconnects after 10 s.
+RCT Power app) responses may get lost. The inverter closes a connection over which nothing was sent
+for about 5 minutes; the integration sends a read at least every 4 minutes and reconnects after 10 s
+if the connection is lost anyway.
+
+**One inverter only.** Plants with several inverters (e.g. master/slave with two DC 10.0) are not
+supported. The integration takes over every response in the stream, and a response carries no sender:
+if responses of a second inverter show up on the connection, values of both get mixed up. The
+integration notices another serial number in the stream and shows a repair issue in Home Assistant.
+If you have such a plant and can help with a recording of its traffic, please open an issue.
 
 ## Development
 

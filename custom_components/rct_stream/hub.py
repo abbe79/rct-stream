@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .client import RctClient
@@ -31,6 +32,8 @@ class RctHub:
         self.entry = entry
         self.serial: str = entry.unique_id or entry.entry_id
         self.last_values: dict[str, Any] = {}
+        # serial numbers of other inverters whose responses showed up in the stream (multi-inverter plants)
+        self.foreign_serials: set[str] = set()
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
         self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
         self.client = RctClient(
@@ -70,6 +73,8 @@ class RctHub:
     @callback
     def _handle_values(self, values: list[Value]) -> None:
         for value in values:
+            if value.name == "inverter_sn" and self._is_foreign(str(value.value)):
+                continue
             self.last_values[value.name] = value.value
             if value.name == "svnversion":
                 self._update_firmware(str(value.value))
@@ -79,6 +84,32 @@ class RctHub:
                 except Exception:
                     # one broken entity must not cost the others their values (or stop the connection)
                     _LOGGER.exception("Error handling %s = %r", value.name, value.value)
+
+    @callback
+    def _is_foreign(self, serial: str) -> bool:
+        """Note a serial number of another inverter: its responses may get mixed into the values.
+
+        A normal response carries no sender, so the values cannot be told apart. The user gets a repair
+        issue (not persistent: it shows up again after a restart only if the other inverter is still there).
+        """
+        if not self.entry.unique_id or serial == self.serial:
+            return False
+        if serial not in self.foreign_serials:
+            self.foreign_serials.add(serial)
+            _LOGGER.warning(
+                "Responses of another inverter showed up on the connection to %s; values may be mixed up",
+                self.entry.title,
+            )
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                f"foreign_inverter_{self.entry.entry_id}",
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="foreign_inverter",
+                translation_placeholders={"name": self.entry.title},
+            )
+        return True
 
     @callback
     def _update_firmware(self, version: str) -> None:
