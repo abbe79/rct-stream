@@ -85,7 +85,7 @@ async def test_conversion(hass: HomeAssistant, hub) -> None:
         ]
     )
     await hass.async_block_till_done()
-    assert state(hass, "battery_soc").state == "20"
+    assert state(hass, "battery_soc").state == "20.5"
     assert state(hass, "battery_power").state == "-1230"
     assert state(hass, "pv_power_a").state == "0"
     assert state(hass, "house_energy").state == "30798410"
@@ -145,7 +145,7 @@ async def test_unavailable_without_values(hass: HomeAssistant, hub, freezer) -> 
     freezer.tick(timedelta(seconds=120))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert state(hass, "battery_soc").state == "50"
+    assert state(hass, "battery_soc").state == "50.0"
     freezer.tick(timedelta(seconds=70))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
@@ -154,7 +154,7 @@ async def test_unavailable_without_values(hass: HomeAssistant, hub, freezer) -> 
     assert state(hass, "house_energy").state == "1000"
     hub._handle_values([Value(0, "battery.soc", 0.5)])
     await hass.async_block_till_done()
-    assert state(hass, "battery_soc").state == "50"
+    assert state(hass, "battery_soc").state == "50.0"
 
 
 async def test_faults(hass: HomeAssistant, hub) -> None:
@@ -198,7 +198,7 @@ async def test_error_in_one_entity_does_not_stop_the_others(hass: HomeAssistant,
     hub._handle_values([Value(0, "battery.soc", 0.5), Value(0, "battery.soh", 1.0)])
     await hass.async_block_till_done()
     unsubscribe()
-    assert state(hass, "battery_soc").state == "50"
+    assert state(hass, "battery_soc").state == "50.0"
     assert state(hass, "battery_soh").state == "100"
     assert "Error handling battery.soc" in caplog.text
 

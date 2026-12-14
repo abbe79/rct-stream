@@ -44,6 +44,10 @@ def to_percent(value: float) -> int:
     return round(value * 100)
 
 
+def to_percent_1(value: float) -> float:
+    return round(value * 100, 1)
+
+
 def rounded(digits: int) -> Callable[[float], float]:
     return lambda value: round(value, digits)
 
@@ -112,8 +116,9 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         key="battery_soc",
         translation_key="battery_soc",
         objects=("battery.soc",),
-        convert=to_percent,
+        convert=to_percent_1,
         native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=1,
         # no device_class battery: Home Assistant would list the home battery as a device battery
         state_class=SensorStateClass.MEASUREMENT,
     ),
