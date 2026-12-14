@@ -102,6 +102,21 @@ def _energy(key: str, obj: str, *, enabled: bool = False, lifetime: bool = True)
     )
 
 
+def _percent(key: str, obj: str, *, digits: int = 0, diagnostic: bool = False) -> RctSensorEntityDescription:
+    """A ratio 0..1 shown in %."""
+    return RctSensorEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=(obj,),
+        convert=to_percent if digits == 0 else lambda value: round(value * 100, digits),
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=digits,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC if diagnostic else None,
+        entity_registry_enabled_default=False,
+    )
+
+
 def _measurement(
     key: str, obj: str, unit: str, device_class: SensorDeviceClass | None, digits: int
 ) -> RctSensorEntityDescription:
@@ -201,6 +216,20 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     _energy("pv_energy_a_today", "energy.e_dc_day[0]", lifetime=False),
     _energy("pv_energy_b_today", "energy.e_dc_day[1]", lifetime=False),
     _energy("house_energy_today", "energy.e_load_day", lifetime=False),
+    _energy("inverter_energy_today", "energy.e_ac_day", lifetime=False),
+    _energy("grid_energy_import_today", "energy.e_grid_load_day", lifetime=False),
+    _energy("grid_energy_export_today", "energy.e_grid_feed_day", lifetime=False),
+    # grid power per phase from the external current sensors
+    _power("grid_power_l1", "g_sync.p_ac_sc[0]"),
+    _power("grid_power_l2", "g_sync.p_ac_sc[1]"),
+    _power("grid_power_l3", "g_sync.p_ac_sc[2]"),
+    # set by an energy manager such as evcc (volatile, see README)
+    _power("battery_power_external", "power_mng.battery_power_extern"),
+    _percent("power_reduction", "buf_v_control.power_reduction"),
+    _percent("battery_soc_target", "battery.soc_target"),
+    _percent("battery_soc_min", "power_mng.soc_min", diagnostic=True),
+    _percent("battery_soc_max", "power_mng.soc_max", diagnostic=True),
+    _percent("battery_efficiency", "battery.efficiency", digits=1, diagnostic=True),
     _measurement("battery_voltage", "battery.voltage", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
     _measurement("battery_current", "battery.current", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT, 2),
     _measurement(
@@ -230,6 +259,68 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     _measurement("heat_sink_temperature", "db.temp1", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, 1),
     _measurement(
         "battery_actuator_temperature", "db.temp2", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, 1
+    ),
+    _measurement(
+        "battery_cell_voltage_min",
+        "battery.min_cell_voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        3,
+    ),
+    _measurement(
+        "battery_cell_voltage_max",
+        "battery.max_cell_voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        3,
+    ),
+    _measurement(
+        "battery_cell_temperature_min",
+        "battery.min_cell_temperature",
+        UnitOfTemperature.CELSIUS,
+        SensorDeviceClass.TEMPERATURE,
+        1,
+    ),
+    _measurement(
+        "battery_cell_temperature_max",
+        "battery.max_cell_temperature",
+        UnitOfTemperature.CELSIUS,
+        SensorDeviceClass.TEMPERATURE,
+        1,
+    ),
+    RctSensorEntityDescription(
+        key="battery_capacity_measured",
+        translation_key="battery_capacity_measured",
+        objects=("power_mng.amp_hours_measured",),
+        convert=rounded(1),
+        native_unit_of_measurement="Ah",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    RctSensorEntityDescription(
+        key="insulation_resistance",
+        translation_key="insulation_resistance",
+        objects=("iso_struct.Riso",),
+        convert=lambda value: round(value / 1000),
+        native_unit_of_measurement="kΩ",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    *(
+        RctSensorEntityDescription(
+            key=f"battery_module_cycles_{index + 1}",
+            translation_key="battery_module_cycles",
+            translation_placeholders={"index": str(index + 1)},
+            objects=(f"battery.stack_cycles[{index}]",),
+            convert=int,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            expires=False,
+        )
+        for index in range(7)  # the inverter has slots for up to 7 battery modules
     ),
     *(
         RctSensorEntityDescription(

@@ -166,6 +166,63 @@
           "hardware_check": "Hardwareprüfung",
           "feed_in": "Einspeisung"
         }
+      },
+      "inverter_energy_today": {
+        "name": "AC-Ertrag heute"
+      },
+      "grid_energy_import_today": {
+        "name": "Netzbezug heute"
+      },
+      "grid_energy_export_today": {
+        "name": "Netzeinspeisung heute"
+      },
+      "grid_power_l1": {
+        "name": "Netzleistung L1"
+      },
+      "grid_power_l2": {
+        "name": "Netzleistung L2"
+      },
+      "grid_power_l3": {
+        "name": "Netzleistung L3"
+      },
+      "battery_power_external": {
+        "name": "Akku Sollleistung extern"
+      },
+      "power_reduction": {
+        "name": "Leistungsbegrenzung"
+      },
+      "battery_soc_target": {
+        "name": "Akku Ziel-Ladestand"
+      },
+      "battery_soc_min": {
+        "name": "Akku Mindest-Ladestand"
+      },
+      "battery_soc_max": {
+        "name": "Akku Maximal-Ladestand"
+      },
+      "battery_efficiency": {
+        "name": "Akku Wirkungsgrad"
+      },
+      "battery_cell_voltage_min": {
+        "name": "Akku niedrigste Zellspannung"
+      },
+      "battery_cell_voltage_max": {
+        "name": "Akku höchste Zellspannung"
+      },
+      "battery_cell_temperature_min": {
+        "name": "Akku niedrigste Zelltemperatur"
+      },
+      "battery_cell_temperature_max": {
+        "name": "Akku höchste Zelltemperatur"
+      },
+      "battery_capacity_measured": {
+        "name": "Akku gemessene Kapazität"
+      },
+      "insulation_resistance": {
+        "name": "Isolationswiderstand"
+      },
+      "battery_module_cycles": {
+        "name": "Akkumodul {index} Zyklen"
       }
     }
   },

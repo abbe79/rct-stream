@@ -34,8 +34,12 @@ energy per string, house consumption (power and energy), battery energy charged/
 battery temperature, state of health and cycles, next battery calibration, operating state, fault
 (binary) and faults (text). The device shows the model derived from the serial number and the firmware version.
 
-Many more values (grid power and voltages, frequency, phase loads, battery voltage/current and
-limits, battery calibration interval, daily counters, heat sink temperatures, raw fault bits) are available but disabled. Enable
+Many more values are available but disabled: grid power (total and per phase) and voltages,
+frequency, phase loads, daily counters (PV, house, AC, grid import and feed-in), battery
+voltage/current and limits, lowest/highest cell voltage and temperature, state of charge target and
+limits, efficiency, measured capacity, cycles per battery module, calibration interval, insulation
+resistance, heat sink temperatures, raw fault bits, and the values an energy manager such as evcc
+sets (power reduction, external battery target power). Enable
 them in the UI: the integration reloads and from then on requests those values too. Only values of
 enabled entities are requested.
 

@@ -1,0 +1,47 @@
+"""Sensor descriptions: translations and conversions, without Home Assistant running."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from custom_components.rct_stream.sensor import FAULTS_SENSOR, SENSORS
+
+COMPONENT = Path(__file__).parent.parent / "custom_components" / "rct_stream"
+BY_KEY = {description.key: description for description in SENSORS}
+
+
+@pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_every_sensor_has_a_name(file: str) -> None:
+    names = json.loads((COMPONENT / file).read_text())["entity"]["sensor"]
+    missing = {d.translation_key for d in (*SENSORS, FAULTS_SENSOR)} - names.keys()
+    assert not missing
+
+
+def test_keys_are_unique() -> None:
+    assert len(BY_KEY) == len(SENSORS)
+
+
+@pytest.mark.parametrize(
+    ("key", "raw", "expected"),
+    [
+        ("battery_soc_target", 0.9700000286102295, 97),
+        ("battery_soc_min", 0.20000000298023224, 20),
+        ("battery_efficiency", 0.9253159165382385, 92.5),
+        ("power_reduction", 1.0, 100),
+        ("grid_power_l1", 1159.0169677734375, 1160),
+        ("grid_energy_export_today", -0.013204783201217651, 0),
+        ("battery_cell_voltage_min", 3.3273000717163086, 3.327),
+        ("battery_capacity_measured", 18.901891708374023, 18.9),
+        ("insulation_resistance", 802444.75, 802),
+        ("battery_module_cycles_6", 75, 75),
+    ],
+)
+def test_conversion(key: str, raw: float, expected: float) -> None:
+    assert BY_KEY[key].convert(raw) == expected
+
+
+def test_new_extras_are_disabled_by_default() -> None:
+    extras = [d for d in SENSORS if d.key.startswith(("grid_power_l", "battery_module_cycles_", "battery_cell_"))]
+    assert len(extras) == 14
+    assert not any(d.entity_registry_enabled_default for d in extras)
