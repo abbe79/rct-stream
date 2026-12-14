@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import RctConfigEntry
 
-TO_REDACT = {"inverter_sn", "battery.bms_sn", "battery_placeholder[0].bms_sn", "android_description"}
+REDACTED = "**REDACTED**"
+# Serial numbers (inverter, BMS, battery modules), the device name and all network settings (IP addresses,
+# SSID, Wi-Fi password, servers). Any client may read them, so they can show up in the stream.
+_REDACT = re.compile(r"(^|\.)(\w*_sn)(\[\d+\])?$|^android_description$|^wifi\.|^net\.")
+
+
+def redact_values(values: dict[str, Any]) -> dict[str, str]:
+    """The last values as text, private ones replaced."""
+    return {name: REDACTED if _REDACT.search(name) else repr(value) for name, value in sorted(values.items())}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RctConfigEntry) -> dict[str, Any]:
@@ -31,5 +39,5 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RctConf
             "last_skip_reason": stats.last_skip_reason,
             "unknown_ids": [f"{oid:#010x}" for oid in sorted(stats.unknown_ids)],
         },
-        "last_values": async_redact_data({k: repr(v) for k, v in hub.last_values.items()}, TO_REDACT),
+        "last_values": redact_values(hub.last_values),
     }
