@@ -34,6 +34,7 @@ class RctHub:
         self.last_values: dict[str, Any] = {}
         # serial numbers of other inverters whose responses showed up in the stream (multi-inverter plants)
         self.foreign_serials: set[str] = set()
+        self.plant_role: str | None = None  # "master" or "slave" if the inverter says it is part of a plant
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
         self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
         self.client = RctClient(
@@ -78,6 +79,8 @@ class RctHub:
             self.last_values[value.name] = value.value
             if value.name == "svnversion":
                 self._update_firmware(str(value.value))
+            elif value.name in ("wifi.sockb_protocol", "net.n_descendants"):
+                self._check_plant(value.name, value.value)
             for listener in tuple(self._listeners.get(value.name, ())):
                 try:
                     listener(value.value)
@@ -110,6 +113,33 @@ class RctHub:
                 translation_placeholders={"name": self.entry.title},
             )
         return True
+
+    @callback
+    def _check_plant(self, name: str, value: Any) -> None:
+        """Raise a repair issue if the inverter is the master or a slave of a plant with several inverters."""
+        try:
+            number = int(value)
+        except TypeError, ValueError:
+            return
+        if name == "wifi.sockb_protocol":
+            role = {1: "master", 2: "slave"}.get(number)
+        else:
+            role = "master" if number > 0 else None
+        if role is None or self.plant_role == role:
+            return
+        self.plant_role = role
+        _LOGGER.warning(
+            "%s is the %s of a plant with several inverters; values may be mixed up", self.entry.title, role
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            f"inverter_plant_{self.entry.entry_id}",
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=f"inverter_plant_{role}",
+            translation_placeholders={"name": self.entry.title},
+        )
 
     @callback
     def _update_firmware(self, version: str) -> None:

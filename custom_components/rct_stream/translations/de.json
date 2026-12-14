@@ -230,6 +230,14 @@
     "foreign_inverter": {
       "title": "Antworten eines anderen Wechselrichters bei {name}",
       "description": "Über die Verbindung zu {name} kommen auch Antworten eines anderen Wechselrichters (z. B. eines zweiten Geräts einer Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte beider Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen Wechselrichter pro Verbindung. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
+    },
+    "inverter_plant_master": {
+      "title": "{name} ist Master einer Anlage mit mehreren Wechselrichtern",
+      "description": "{name} meldet, dass weitere Wechselrichter als Slaves an ihm hängen (Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte mehrerer Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
+    },
+    "inverter_plant_slave": {
+      "title": "{name} ist Slave einer Anlage mit mehreren Wechselrichtern",
+      "description": "{name} meldet, dass er an einem Master-Wechselrichter hängt (Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte mehrerer Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
     }
   }
 }

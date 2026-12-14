@@ -41,4 +41,7 @@ UNAVAILABLE_AFTER: Final = 180  # s
 
 # Objects read once per connection for the device info.
 INFO_OBJECTS: Final = ("inverter_sn", "svnversion", "android_description")
+# Objects read once per connection to tell whether the inverter is part of a plant with several inverters:
+# network mode (0 standalone, 1 master, 2 slave) and number of slaves.
+PLANT_OBJECTS: Final = ("wifi.sockb_protocol", "net.n_descendants")
 FAULT_OBJECTS: Final = ("fault[0].flt", "fault[1].flt", "fault[2].flt", "fault[3].flt")

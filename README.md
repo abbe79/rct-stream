@@ -53,7 +53,8 @@ if the connection is lost anyway.
 **One inverter only.** Plants with several inverters (e.g. master/slave with two DC 10.0) are not
 supported. The integration takes over every response in the stream, and a response carries no sender:
 if responses of a second inverter show up on the connection, values of both get mixed up. The
-integration notices another serial number in the stream and shows a repair issue in Home Assistant.
+integration asks the inverter whether it is the master or a slave of such a plant, notices another
+serial number in the stream, and shows a repair issue in Home Assistant in both cases.
 If you have such a plant and can help with a recording of its traffic, please open an issue.
 
 ## Development

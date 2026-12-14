@@ -32,6 +32,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RctConf
         "unanswered": dict(sorted(client.unanswered.items())),
         # serial numbers of other inverters seen in the stream (only how many, they are redacted)
         "foreign_inverters": len(hub.foreign_serials),
+        # "master" or "slave" if the inverter is part of a plant with several inverters
+        "plant_role": hub.plant_role,
         "parser": {
             "frames": stats.frames,
             "values": stats.values,

@@ -230,6 +230,14 @@
     "foreign_inverter": {
       "title": "Responses of another inverter on {name}",
       "description": "The connection to {name} also carries responses of another inverter (e.g. a second inverter of a master/slave plant). Responses carry no sender, so values of both inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports one inverter per connection only. If you have such a plant and would like to help, please open an issue in the repository."
+    },
+    "inverter_plant_master": {
+      "title": "{name} is the master of a plant with several inverters",
+      "description": "{name} reports that further inverters are connected to it as slaves (master/slave plant). Responses carry no sender, so values of several inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports a single inverter only. If you have such a plant and would like to help, please open an issue in the repository."
+    },
+    "inverter_plant_slave": {
+      "title": "{name} is a slave of a plant with several inverters",
+      "description": "{name} reports that it is connected to a master inverter (master/slave plant). Responses carry no sender, so values of several inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports a single inverter only. If you have such a plant and would like to help, please open an issue in the repository."
     }
   }
 }

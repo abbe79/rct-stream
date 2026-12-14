@@ -63,7 +63,14 @@ async def test_requests_and_values(inverter):
         await inverter.push("g_sync.p_acc_lp", -50.0)
         await wait_for(lambda: received.get("g_sync.p_acc_lp") == -50.0)
     assert inverter.requested(Command.READ_PERIODICALLY) == []
-    assert set(inverter.requested(Command.READ)) == {"inverter_sn", "svnversion", "android_description", "battery.soc"}
+    assert set(inverter.requested(Command.READ)) == {
+        "inverter_sn",
+        "svnversion",
+        "android_description",
+        "wifi.sockb_protocol",
+        "net.n_descendants",
+        "battery.soc",
+    }
 
 
 async def test_reconnects_after_inverter_closes(inverter):

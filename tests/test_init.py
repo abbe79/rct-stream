@@ -287,3 +287,22 @@ async def test_foreign_inverter_raises_a_repair_issue(hass: HomeAssistant, hub, 
     assert hub.foreign_serials == {"0065B4029999"}
     assert hub.last_values["inverter_sn"] == SERIAL  # the own serial is kept
     assert caplog.text.count("another inverter") == 1  # logged once per foreign serial
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "role"),
+    [("wifi.sockb_protocol", 1, "master"), ("wifi.sockb_protocol", 2, "slave"), ("net.n_descendants", 1, "master")],
+)
+async def test_plant_raises_a_repair_issue(hass: HomeAssistant, hub, entry, name, value, role) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    issue_id = f"inverter_plant_{entry.entry_id}"
+    hub._handle_values([Value(0, "wifi.sockb_protocol", 0), Value(0, "net.n_descendants", 0)])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert hub.plant_role is None
+
+    hub._handle_values([Value(0, name, value)])
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == f"inverter_plant_{role}"
+    assert hub.plant_role == role

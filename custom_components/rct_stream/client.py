@@ -16,6 +16,7 @@ from .const import (
     KEEPALIVE_INTERVAL,
     MAX_RECONNECT_DELAY,
     MAX_RETRY_INTERVAL,
+    PLANT_OBJECTS,
     READ_TIMEOUT,
     RECONNECT_DELAY,
 )
@@ -114,7 +115,7 @@ class RctClient:
         poll_task: asyncio.Task | None = None
         received = False
         try:
-            writer.write(b"".join(read_frame(name) for name in INFO_OBJECTS))
+            writer.write(b"".join(read_frame(name) for name in (*INFO_OBJECTS, *PLANT_OBJECTS)))
             await writer.drain()
             self._last_sent = time.monotonic()
             poll_task = asyncio.create_task(self._poll(writer), name="rct_stream poll")
