@@ -25,6 +25,8 @@ MAX_AGE_FAST: Final = 5  # s, power values shown live
 # Above pas.period (30 s, values arrive every ~31 s): values already sent periodically for other
 # clients are not requested a second time.
 MAX_AGE: Final = 45  # s, everything else
+# Values that change over days or months (battery health, cycles, next calibration, insulation resistance).
+MAX_AGE_RARE: Final = 600  # s
 # An object the inverter does not answer (e.g. an unused PV string or an id unknown to the firmware) is
 # asked again this many times at its normal interval, then ever more rarely, up to MAX_RETRY_INTERVAL.
 FREE_RETRIES: Final = 3

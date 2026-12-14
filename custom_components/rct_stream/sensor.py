@@ -66,6 +66,7 @@ class RctSensorEntityDescription(SensorEntityDescription):
     objects: tuple[str, ...]
     convert: Callable[[Any], Any] = lambda value: value
     fast: bool = False  # keep at most MAX_AGE_FAST old instead of MAX_AGE (see client.RctClient)
+    rare: bool = False  # keep at most MAX_AGE_RARE old: values that change over days or months
     throttle: bool = False  # write at most every THROTTLE_INTERVAL seconds
     expires: bool = True  # unavailable after UNAVAILABLE_AFTER without value
     monotonic: bool = False  # drop 0 and unconfirmed steps back (lifetime energy counters, see const)
@@ -102,7 +103,9 @@ def _energy(key: str, obj: str, *, enabled: bool = False, lifetime: bool = True)
     )
 
 
-def _percent(key: str, obj: str, *, digits: int = 0, diagnostic: bool = False) -> RctSensorEntityDescription:
+def _percent(
+    key: str, obj: str, *, digits: int = 0, diagnostic: bool = False, rare: bool = False
+) -> RctSensorEntityDescription:
     """A ratio 0..1 shown in %."""
     return RctSensorEntityDescription(
         key=key,
@@ -114,6 +117,7 @@ def _percent(key: str, obj: str, *, digits: int = 0, diagnostic: bool = False) -
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC if diagnostic else None,
         entity_registry_enabled_default=False,
+        rare=rare,
     )
 
 
@@ -166,6 +170,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     RctSensorEntityDescription(
         key="battery_soh",
         translation_key="battery_soh",
+        rare=True,
         objects=("battery.soh",),
         convert=to_percent,
         native_unit_of_measurement=PERCENTAGE,
@@ -174,6 +179,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     RctSensorEntityDescription(
         key="battery_cycles",
         translation_key="battery_cycles",
+        rare=True,
         objects=("battery.cycles",),
         convert=int,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -190,6 +196,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     RctSensorEntityDescription(
         key="battery_next_calibration",
         translation_key="battery_next_calibration",
+        rare=True,
         objects=("power_mng.bat_next_calib_date",),
         convert=to_datetime,
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -198,6 +205,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     RctSensorEntityDescription(
         key="battery_calibration_interval",
         translation_key="battery_calibration_interval",
+        rare=True,
         objects=("power_mng.bat_calib_reqularity",),
         convert=int,
         native_unit_of_measurement=UnitOfTime.DAYS,
@@ -229,7 +237,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     _percent("battery_soc_target", "battery.soc_target"),
     _percent("battery_soc_min", "power_mng.soc_min", diagnostic=True),
     _percent("battery_soc_max", "power_mng.soc_max", diagnostic=True),
-    _percent("battery_efficiency", "battery.efficiency", digits=1, diagnostic=True),
+    _percent("battery_efficiency", "battery.efficiency", digits=1, diagnostic=True, rare=True),
     _measurement("battery_voltage", "battery.voltage", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
     _measurement("battery_current", "battery.current", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT, 2),
     _measurement(
@@ -291,6 +299,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     RctSensorEntityDescription(
         key="battery_capacity_measured",
         translation_key="battery_capacity_measured",
+        rare=True,
         objects=("power_mng.amp_hours_measured",),
         convert=rounded(1),
         native_unit_of_measurement="Ah",
@@ -301,6 +310,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     RctSensorEntityDescription(
         key="insulation_resistance",
         translation_key="insulation_resistance",
+        rare=True,
         objects=("iso_struct.Riso",),
         convert=lambda value: round(value / 1000),
         native_unit_of_measurement="kΩ",
@@ -312,6 +322,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         RctSensorEntityDescription(
             key=f"battery_module_cycles_{index + 1}",
             translation_key="battery_module_cycles",
+            rare=True,
             translation_placeholders={"index": str(index + 1)},
             objects=(f"battery.stack_cycles[{index}]",),
             convert=int,

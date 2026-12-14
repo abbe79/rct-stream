@@ -148,6 +148,21 @@ async def test_no_keepalive_while_polling(inverter):
     assert inverter.requested(Command.READ).count("g_sync.p_acc_lp") >= 3
 
 
+async def test_rare_objects_are_asked_soon_after_connecting(inverter):
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        wanted=lambda: {"battery.soc": 30.0},
+        reconnect_delay=0.05,
+        check_interval=0.02,
+        initial_wait=0.1,
+    )
+    async with running(client):
+        # not after its maximum age of 30 s, but after the initial wait
+        await wait_for(lambda: "battery.soc" in inverter.requested(Command.READ), timeout=1.0)
+
+
 async def test_backoff_when_unreachable():
     client = RctClient("127.0.0.1", 1, lambda values: None, reconnect_delay=0.01, max_reconnect_delay=0.04)
     async with running(client):

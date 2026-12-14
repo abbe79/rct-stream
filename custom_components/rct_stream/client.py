@@ -14,6 +14,7 @@ from .const import (
     FREE_RETRIES,
     INFO_OBJECTS,
     KEEPALIVE_INTERVAL,
+    MAX_AGE,
     MAX_RECONNECT_DELAY,
     MAX_RETRY_INTERVAL,
     PLANT_OBJECTS,
@@ -59,6 +60,7 @@ class RctClient:
         check_interval: float = CHECK_INTERVAL,
         max_retry_interval: float = MAX_RETRY_INTERVAL,
         keepalive_interval: float = KEEPALIVE_INTERVAL,
+        initial_wait: float = MAX_AGE,
     ) -> None:
         self.host = host
         self.port = port
@@ -78,6 +80,7 @@ class RctClient:
         self._check_interval = check_interval
         self._max_retry_interval = max_retry_interval
         self._keepalive_interval = keepalive_interval
+        self._initial_wait = initial_wait
         self._last_sent = 0.0  # time.monotonic() of the last write on the current connection
 
     async def run(self) -> None:
@@ -153,8 +156,12 @@ class RctClient:
             _LOGGER.exception("Error handling values from %s:%s", self.host, self.port)
 
     async def _poll(self, writer: asyncio.StreamWriter) -> None:
-        # Give the traffic of the other clients a moment before asking for anything ourselves.
-        self._last_requested = dict.fromkeys(self._wanted(), time.monotonic())
+        # Give the traffic of the other clients a moment before asking for anything ourselves, but for rarely
+        # read objects not their whole maximum age: ask for them after at most initial_wait.
+        now = time.monotonic()
+        self._last_requested = {
+            name: now - max(0.0, max_age - self._initial_wait) for name, max_age in self._wanted().items()
+        }
         while True:
             await asyncio.sleep(self._check_interval)
             now = time.monotonic()

@@ -61,6 +61,12 @@ async def test_entities_and_requests(hass: HomeAssistant, hub) -> None:
         "dc_conv.dc_conv_struct[1].p_dc_lp",
         "g_sync.p_ac_load_sum_lp",
     }
+    # values that change over days or months are read rarely
+    assert {name for name, age in wanted.items() if age == 600} == {
+        "battery.soh",
+        "battery.cycles",
+        "power_mng.bat_next_calib_date",
+    }
     entry = er.async_get(hass).async_get(state(hass, "battery_soc").entity_id)
     assert entry.device_id
     assert er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_grid_voltage_l1")

@@ -9,7 +9,9 @@ directly to the inverter over the local network (TCP port 8899).
   sends is used, including the answers to requests of other devices (the inverter sends its
   responses to all connected clients, e.g. to a heating rod controller or an EV charger).
 - **Asks only for what is missing.** A value is read actively only if nobody brought it within its
-  maximum age: 5 s for battery, PV and house consumption power, 45 s for everything else.
+  maximum age: 5 s for battery, PV and house consumption power, 10 minutes for values that change
+  over days or months (battery health and cycles, next calibration, insulation resistance), 45 s for
+  everything else.
   A value the inverter does not answer (e.g. an unused PV string) is asked for ever more rarely,
   at most every 5 minutes.
 - **Leaves the inverter alone.** No settings are written, and no periodic subscriptions

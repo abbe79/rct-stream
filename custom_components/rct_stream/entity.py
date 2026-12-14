@@ -10,14 +10,14 @@ from homeassistant.core import callback
 from homeassistant.helpers.entity import Entity, EntityDescription
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import MAX_AGE, MAX_AGE_FAST, UNAVAILABLE_AFTER
+from .const import MAX_AGE, MAX_AGE_FAST, MAX_AGE_RARE, UNAVAILABLE_AFTER
 from .hub import RctHub
 
 
 class RctEntity(Entity):
     """An entity fed by one or more inverter objects.
 
-    The description must provide ``objects`` (tuple of object names), ``fast`` (bool) and
+    The description must provide ``objects`` (tuple of object names), ``fast`` and ``rare`` (bool) and
     ``expires`` (bool).
     """
 
@@ -33,17 +33,18 @@ class RctEntity(Entity):
         self._last_received = 0.0
 
     @property
+    def max_age(self) -> float:
+        """How old the values may get before they are read actively."""
+        if self.entity_description.fast:  # type: ignore[attr-defined]
+            return MAX_AGE_FAST
+        return MAX_AGE_RARE if self.entity_description.rare else MAX_AGE  # type: ignore[attr-defined]
+
+    @property
     def objects(self) -> tuple[str, ...]:
         return self.entity_description.objects  # type: ignore[attr-defined]
 
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(
-            self.hub.subscribe(
-                self.objects,
-                self._receive,
-                MAX_AGE_FAST if self.entity_description.fast else MAX_AGE,  # type: ignore[attr-defined]
-            )
-        )
+        self.async_on_remove(self.hub.subscribe(self.objects, self._receive, self.max_age))
         if self.entity_description.expires:  # type: ignore[attr-defined]
             self.async_on_remove(async_track_time_interval(self.hass, self._check_expired, timedelta(seconds=10)))
         # values that arrived before this entity was added (e.g. after enabling it)
@@ -65,6 +66,8 @@ class RctEntity(Entity):
 
     @callback
     def _check_expired(self, _now: Any = None) -> None:
-        if self._attr_available and time.monotonic() - self._last_received > UNAVAILABLE_AFTER:
+        # rarely read values: unavailable only after several reads went unanswered
+        timeout = max(UNAVAILABLE_AFTER, 3 * self.max_age)
+        if self._attr_available and time.monotonic() - self._last_received > timeout:
             self._attr_available = False
             self.async_write_ha_state()

@@ -24,6 +24,7 @@ from .hub import RctHub
 class RctBinarySensorEntityDescription(BinarySensorEntityDescription):
     objects: tuple[str, ...]
     fast: bool = False
+    rare: bool = False
     expires: bool = True
 
 
