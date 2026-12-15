@@ -278,3 +278,52 @@ async def test_probe_tolerates_the_own_serial_twice(inverter):
         info = await async_probe("127.0.0.1", inverter.port)
         await task
     assert info["inverter_sn"] == "TEST000000000"
+
+
+async def test_a_lost_working_connection_is_retried_at_once(inverter, caplog):
+    """A connection that worked must not count as a failed attempt when it ends with an error later."""
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        reconnect_delay=0.05,
+        max_reconnect_delay=5.0,
+        read_timeout=0.2,  # the inverter answers the device info, then stays silent: a read timeout
+        check_interval=10.0,
+    )
+    async with running(client):
+        # with the delay doubling after every drop (0.1, 0.2, 0.4, 0.8 s) this takes more than 2 s
+        await wait_for(lambda: inverter.connections >= 5, timeout=2.0)
+    # every drop follows a working phase: each one is reported, none is hidden as a repeated failure
+    assert caplog.text.count("failed: TimeoutError") >= 4
+
+
+async def test_an_unexpected_error_does_not_end_the_reconnects(inverter, caplog):
+    client = RctClient("127.0.0.1", inverter.port, lambda values: None, reconnect_delay=0.05)
+    feed = client.parser.feed
+    calls = []
+
+    def broken_once(data):
+        calls.append(data)
+        if len(calls) == 1:
+            raise RuntimeError("unexpected")
+        return feed(data)
+
+    client.parser.feed = broken_once
+    async with running(client):
+        await wait_for(lambda: inverter.connections >= 2 and client.connected)
+    assert "RuntimeError: unexpected" in caplog.text
+    assert any(record.levelname == "ERROR" for record in caplog.records)
+
+
+async def test_an_error_in_the_connection_callback_keeps_the_connection(inverter, caplog):
+    def broken(connected):
+        raise ValueError("bug in the hub")
+
+    client = RctClient("127.0.0.1", inverter.port, lambda values: None, on_connection=broken, reconnect_delay=0.05)
+    async with running(client):
+        await wait_for(lambda: client.connected)
+        await asyncio.sleep(0.1)
+        assert client.connected
+        assert inverter.connections == 1
+    assert "Error handling the connection state" in caplog.text
