@@ -31,7 +31,7 @@ def test_keys_are_unique() -> None:
         ("power_reduction", 1.0, 100),
         ("grid_power_l1", 1159.0169677734375, 1160),
         ("grid_energy_export_today", -0.013204783201217651, 0),
-        ("battery_cell_voltage_min", 3.3273000717163086, 3.327),
+        ("battery_cell_voltage_min", 3.3273000717163086, 3.3273),
         ("battery_capacity_measured", 18.901891708374023, 18.9),
         ("insulation_resistance", 802444.75, 802),
         ("battery_module_cycles_6", 75, 75),
@@ -45,3 +45,10 @@ def test_new_extras_are_disabled_by_default() -> None:
     extras = [d for d in SENSORS if d.key.startswith(("grid_power_l", "battery_module_cycles_", "battery_cell_"))]
     assert len(extras) == 14
     assert not any(d.entity_registry_enabled_default for d in extras)
+
+
+def test_measurements_show_all_their_digits() -> None:
+    cell = BY_KEY["battery_cell_voltage_max"]
+    assert cell.suggested_display_precision == 4
+    assert BY_KEY["battery_voltage"].suggested_display_precision == 1
+    assert BY_KEY["grid_frequency"].suggested_display_precision == 2

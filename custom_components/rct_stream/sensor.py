@@ -132,6 +132,8 @@ def _measurement(
         native_unit_of_measurement=unit,
         device_class=device_class,
         state_class=SensorStateClass.MEASUREMENT,
+        # without it the frontend may round the value further, e.g. cell voltages to 0.01 V
+        suggested_display_precision=digits,
         entity_registry_enabled_default=False,
     )
 
@@ -274,14 +276,14 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         "battery.min_cell_voltage",
         UnitOfElectricPotential.VOLT,
         SensorDeviceClass.VOLTAGE,
-        3,
+        4,  # the BMS reports 0.1 mV steps
     ),
     _measurement(
         "battery_cell_voltage_max",
         "battery.max_cell_voltage",
         UnitOfElectricPotential.VOLT,
         SensorDeviceClass.VOLTAGE,
-        3,
+        4,  # the BMS reports 0.1 mV steps
     ),
     _measurement(
         "battery_cell_temperature_min",
