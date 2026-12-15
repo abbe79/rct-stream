@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .hub import RctHub
+from .hub import RctHub, async_delete_issues
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
@@ -24,5 +24,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: RctConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: RctConfigEntry) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload a config entry; its repair issues go with it (a reload raises them again if still valid)."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        async_delete_issues(hass, entry)
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: RctConfigEntry) -> None:
+    """The entry is deleted: no repair issue may point to it any longer (also if it was not loaded)."""
+    async_delete_issues(hass, entry)

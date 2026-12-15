@@ -295,6 +295,54 @@ async def test_foreign_inverter_raises_a_repair_issue(hass: HomeAssistant, hub, 
     assert caplog.text.count("another inverter") == 1  # logged once per foreign serial
 
 
+async def test_plant_issue_is_withdrawn_when_standalone(hass: HomeAssistant, hub, entry) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    issue_id = f"inverter_plant_{entry.entry_id}"
+    hub._handle_values([Value(0, "wifi.sockb_protocol", 1), Value(0, "net.n_descendants", 1)])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    # no slaves left, but the network mode still says master: still a plant
+    hub._handle_values([Value(0, "net.n_descendants", 0)])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    hub._handle_values([Value(0, "wifi.sockb_protocol", 0)])
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert hub.plant_role is None
+
+
+async def test_slave_is_not_taken_for_standalone(hass: HomeAssistant, hub, entry) -> None:
+    """A slave has no slaves of its own: n_descendants 0 alone must not withdraw the issue."""
+    from homeassistant.helpers import issue_registry as ir
+
+    hub._handle_values([Value(0, "wifi.sockb_protocol", 2), Value(0, "net.n_descendants", 0)])
+    assert hub.plant_role == "slave"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"inverter_plant_{entry.entry_id}") is not None
+
+
+async def test_unload_and_remove_withdraw_the_issues(hass: HomeAssistant, hub, entry) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    hub._handle_values([Value(0, "inverter_sn", "0065B4029999"), Value(0, "wifi.sockb_protocol", 1)])
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, f"foreign_inverter_{entry.entry_id}") is not None
+    assert issues.async_get_issue(DOMAIN, f"inverter_plant_{entry.entry_id}") is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, f"foreign_inverter_{entry.entry_id}") is None
+    assert issues.async_get_issue(DOMAIN, f"inverter_plant_{entry.entry_id}") is None
+
+    # an issue left over from elsewhere is withdrawn when the entry is deleted, also when not loaded
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"inverter_plant_{entry.entry_id}",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="inverter_plant_master",
+        translation_placeholders={"name": entry.title},
+    )
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, f"inverter_plant_{entry.entry_id}") is None
+
+
 @pytest.mark.parametrize(
     ("name", "value", "role"),
     [("wifi.sockb_protocol", 1, "master"), ("wifi.sockb_protocol", 2, "slave"), ("net.n_descendants", 1, "master")],
