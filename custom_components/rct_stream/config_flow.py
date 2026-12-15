@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 
-from .client import async_probe
+from .client import MultipleInvertersError, async_probe
 from .const import DEFAULT_NAME, DEFAULT_PORT, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,6 +25,14 @@ class RctStreamConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 info = await async_probe(user_input[CONF_HOST], user_input[CONF_PORT])
+            except MultipleInvertersError as ex:
+                _LOGGER.warning(
+                    "%s:%s answered with %d different serial numbers, not set up",
+                    user_input[CONF_HOST],
+                    user_input[CONF_PORT],
+                    len(ex.serials),
+                )
+                errors["base"] = "multiple_inverters"
             except (OSError, TimeoutError) as ex:
                 _LOGGER.debug("Probe of %s failed: %r", user_input[CONF_HOST], ex)
                 errors["base"] = "cannot_connect"

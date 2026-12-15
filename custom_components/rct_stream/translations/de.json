@@ -16,7 +16,8 @@
       }
     },
     "error": {
-      "cannot_connect": "Keine Verbindung zum Wechselrichter oder keine Seriennummer erhalten"
+      "cannot_connect": "Keine Verbindung zum Wechselrichter oder keine Seriennummer erhalten",
+      "multiple_inverters": "Die Verbindung zu diesem Wechselrichter liefert auch die Seriennummer eines anderen Wechselrichters (z. B. Master/Slave-Anlage), daher ist unklar, welcher antwortet. Diese Integration unterstützt nur einen Wechselrichter pro Verbindung. Versuche es erneut; bleibt der Fehler, eröffne bitte ein Issue im Repository."
     },
     "abort": {
       "already_configured": "Dieser Wechselrichter ist bereits eingerichtet"

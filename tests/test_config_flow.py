@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.rct_stream.client import MultipleInvertersError
 from custom_components.rct_stream.const import DOMAIN
 
 INPUT = {CONF_HOST: "192.0.2.1", CONF_PORT: 8899, CONF_NAME: "Inverter"}
@@ -57,3 +58,11 @@ async def test_invalid_port_is_rejected_by_the_form(hass: HomeAssistant, port: i
     with patch(PROBE) as probe, pytest.raises(InvalidData):
         await hass.config_entries.flow.async_configure(result["flow_id"], {**INPUT, CONF_PORT: port})
     probe.assert_not_called()
+
+
+async def test_multiple_inverters(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    with patch(PROBE, side_effect=MultipleInvertersError({"TEST000000000", "TEST000000001"})):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "multiple_inverters"}

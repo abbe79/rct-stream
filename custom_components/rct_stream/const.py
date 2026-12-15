@@ -9,6 +9,9 @@ DEFAULT_PORT: Final = 8899
 DEFAULT_NAME: Final = "RCT Power"
 
 CONNECT_TIMEOUT: Final = 10  # s
+# The setup listens this long after the first serial number, for the rest of the device info and to notice
+# serial numbers of further inverters in the stream.
+PROBE_LISTEN: Final = 2  # s
 # The inverter sends something every few seconds; without data for this long the connection is dropped.
 READ_TIMEOUT: Final = 35  # s
 # Pause before reconnecting; do not hammer the inverter with connection attempts.
