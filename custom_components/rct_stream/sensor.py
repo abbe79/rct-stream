@@ -183,6 +183,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         objects=("battery.cycles",),
         convert=int,
         state_class=SensorStateClass.TOTAL_INCREASING,
+        monotonic=True,  # a 0 or a glitch back would be counted as a reset by the statistics
         expires=False,
     ),
     RctSensorEntityDescription(
@@ -327,6 +328,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
             objects=(f"battery.stack_cycles[{index}]",),
             convert=int,
             state_class=SensorStateClass.TOTAL_INCREASING,
+            monotonic=True,  # also keeps empty slots (always 0) at unknown
             entity_category=EntityCategory.DIAGNOSTIC,
             entity_registry_enabled_default=False,
             expires=False,
@@ -378,7 +380,8 @@ class RctSensor(RctEntity, SensorEntity):
         description = self.entity_description
         try:
             new = description.convert(value)
-        except TypeError, ValueError:
+        except TypeError, ValueError, OverflowError:
+            # e.g. round() of a NaN (ValueError) or of an infinite float (OverflowError)
             return False
         old = self._attr_native_value
         if description.monotonic and not self._accept_counter(new, old):

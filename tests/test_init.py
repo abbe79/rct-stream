@@ -343,6 +343,25 @@ async def test_unload_and_remove_withdraw_the_issues(hass: HomeAssistant, hub, e
     assert issues.async_get_issue(DOMAIN, f"inverter_plant_{entry.entry_id}") is None
 
 
+async def test_infinite_value_is_ignored_quietly(hass: HomeAssistant, hub, caplog) -> None:
+    hub._handle_values([Value(0, "g_sync.p_acc_lp", 100.0)])
+    await hass.async_block_till_done()
+    hub._handle_values([Value(0, "g_sync.p_acc_lp", float("inf")), Value(0, "g_sync.p_acc_lp", float("nan"))])
+    await hass.async_block_till_done()
+    assert state(hass, "battery_power").state == "100"
+    assert "Error handling" not in caplog.text
+
+
+async def test_cycle_counter_ignores_zero_and_glitches(hass: HomeAssistant, hub) -> None:
+    seen = []
+    for value in (71, 0, 70, 72):
+        hub._handle_values([Value(0, "battery.cycles", value)])
+        await hass.async_block_till_done()
+        seen.append(state(hass, "battery_cycles").state)
+    # the statistics would count a 0 or a step back as a reset of the counter
+    assert seen == ["71", "71", "71", "72"]
+
+
 @pytest.mark.parametrize(
     ("name", "value", "role"),
     [("wifi.sockb_protocol", 1, "master"), ("wifi.sockb_protocol", 2, "slave"), ("net.n_descendants", 1, "master")],
