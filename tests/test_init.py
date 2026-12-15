@@ -10,10 +10,14 @@ from unittest.mock import patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    mock_restore_cache_with_extra_data,
+)
 
 from custom_components.rct_stream.const import DOMAIN
 from custom_components.rct_stream.protocol import Value
@@ -379,3 +383,36 @@ async def test_plant_raises_a_repair_issue(hass: HomeAssistant, hub, entry, name
     assert issue is not None
     assert issue.translation_key == f"inverter_plant_{role}"
     assert hub.plant_role == role
+
+
+@pytest.mark.parametrize(
+    ("key", "obj", "restored", "outlier", "unit"),
+    [
+        ("house_energy", "energy.e_load_total", 30_798_410, 1200.0, "Wh"),
+        ("battery_cycles", "battery.cycles", 71, 3, None),
+    ],
+)
+async def test_counter_checks_the_first_value_after_a_restart(
+    hass: HomeAssistant, entry, key, obj, restored, outlier, unit
+) -> None:
+    """After a restart a lower first value is an outlier like any other, not a reset of the counter."""
+    entity_id = f"sensor.inverter_{key}"
+    er.async_get(hass).async_get_or_create("sensor", DOMAIN, f"{SERIAL}_{key}", suggested_object_id=f"inverter_{key}")
+    mock_restore_cache_with_extra_data(
+        hass,
+        [(State(entity_id, str(restored)), {"native_value": restored, "native_unit_of_measurement": unit})],
+    )
+
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    with patch("custom_components.rct_stream.client.RctClient.run", idle):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    hub = entry.runtime_data
+    hub._handle_values([Value(0, obj, outlier)])
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == str(restored)
+    hub._handle_values([Value(0, obj, restored + 10)])
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == str(restored + 10)

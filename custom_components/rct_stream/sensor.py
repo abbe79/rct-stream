@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -357,7 +358,9 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: RctConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     hub = entry.runtime_data
-    entities: list[SensorEntity] = [RctSensor(hub, description) for description in SENSORS]
+    entities: list[SensorEntity] = [
+        (RctCounterSensor if description.monotonic else RctSensor)(hub, description) for description in SENSORS
+    ]
     entities.append(RctFaultsSensor(hub))
     async_add_entities(entities)
 
@@ -426,6 +429,25 @@ class RctSensor(RctEntity, SensorEntity):
         self._pending_write = None
         self._last_write = time.monotonic()
         self.async_write_ha_state()
+
+
+class RctCounterSensor(RctSensor, RestoreSensor):
+    """A lifetime counter that starts from its last state after a restart.
+
+    Without it, the first value after a restart would be taken unchecked: a single outlier too low would
+    count as a meter reset in the statistics, and the next real value as a huge consumption.
+    """
+
+    async def async_added_to_hass(self) -> None:
+        # before the values that already arrived are handed over in RctEntity.async_added_to_hass
+        if (data := await self.async_get_last_sensor_data()) is not None and data.native_value is not None:
+            try:
+                restored = self.entity_description.convert(float(data.native_value))
+            except TypeError, ValueError, OverflowError:
+                restored = None
+            if restored is not None and restored > 0:
+                self._attr_native_value = restored
+        await super().async_added_to_hass()
 
 
 class RctFaultsSensor(RctEntity, SensorEntity):
