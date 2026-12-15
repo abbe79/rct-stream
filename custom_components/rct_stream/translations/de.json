@@ -148,7 +148,7 @@
         "name": "Störungsbits {index}"
       },
       "faults": {
-        "name": "Störungen"
+        "name": "Störungsmeldung"
       },
       "operating_state": {
         "name": "Betriebszustand",
