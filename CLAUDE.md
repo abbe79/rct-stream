@@ -35,7 +35,9 @@ CI (`.github/workflows/ci.yml`) runs these plus `hassfest` and the HACS validati
 - Never commit to `main` directly. `main` is protected: changes go through a branch and a pull
   request, and CI (`tests`, `hassfest`, `hacs`) must pass before merging.
 - Branch names: `fix/...`, `feat/...`, `docs/...`, `chore/...`.
-- PRs are merged with **rebase** (linear history, one commit per logical change).
+- PRs are merged with **rebase** (linear history, one commit per logical change); squash only for a PR
+  with messy intermediate commits. Merge commits are disabled, merged branches are deleted
+  automatically.
 - Every behaviour change comes with a test. Run tests and ruff before pushing.
 - Code, comments, docs, commit messages and PRs are in English. User-facing strings also get a
   German translation in `translations/de.json`.
