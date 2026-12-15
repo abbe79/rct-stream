@@ -327,3 +327,21 @@ async def test_an_error_in_the_connection_callback_keeps_the_connection(inverter
         assert client.connected
         assert inverter.connections == 1
     assert "Error handling the connection state" in caplog.text
+
+
+async def test_a_repeated_unexpected_error_backs_off(inverter, caplog):
+    """A bug that hits every connection must not reconnect at full speed and log a traceback each time."""
+    client = RctClient("127.0.0.1", inverter.port, lambda values: None, reconnect_delay=0.05, max_reconnect_delay=5.0)
+
+    def broken(data):
+        raise RuntimeError("unexpected")
+
+    client.parser.feed = broken
+    async with running(client):
+        # the delay doubles (0.1, 0.2, 0.4 s): the 4th connection comes after about 0.7 s, not 0.15 s
+        await wait_for(lambda: inverter.connections >= 2)
+        started = asyncio.get_running_loop().time()
+        await wait_for(lambda: inverter.connections >= 4)
+        assert asyncio.get_running_loop().time() - started >= 0.5
+    errors = [record for record in caplog.records if record.levelname == "ERROR"]
+    assert len(errors) == 1
