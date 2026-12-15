@@ -16,7 +16,8 @@
       }
     },
     "error": {
-      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]"
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "multiple_inverters": "The stream of this inverter also carries the serial number of another inverter (e.g. a master/slave plant), so it is unclear which one answers. This integration supports one inverter per connection only. Try again; if the error persists, please open an issue in the repository."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_device%]"

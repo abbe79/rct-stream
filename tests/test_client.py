@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from rctclient.types import Command
 
-from custom_components.rct_stream.client import RctClient, async_probe
+from custom_components.rct_stream.client import MultipleInvertersError, RctClient, async_probe
 
 from .fake_inverter import FakeInverter, response
 
@@ -249,3 +249,32 @@ async def test_reconnect_ends_the_backoff(inverter):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+
+
+async def test_probe_refuses_when_another_inverter_answers(inverter):
+    """In a plant the stream may carry the serial number of another inverter: do not guess which is ours."""
+
+    async def foreign_serial():
+        await wait_for(lambda: inverter._writers)
+        # a response to someone else's request, from another inverter (without changing the fake's own serial)
+        inverter._writers[0].write(response("inverter_sn", "0065B4029999"))
+        await inverter._writers[0].drain()
+
+    with patch("custom_components.rct_stream.client.PROBE_LISTEN", 0.5):
+        task = asyncio.create_task(foreign_serial())
+        with pytest.raises(MultipleInvertersError) as err:
+            await async_probe("127.0.0.1", inverter.port)
+        await task
+    assert err.value.serials == {"TEST000000000", "0065B4029999"}
+
+
+async def test_probe_tolerates_the_own_serial_twice(inverter):
+    async def own_serial_again():
+        await wait_for(lambda: inverter._writers)
+        await inverter.push("inverter_sn", "TEST000000000")
+
+    with patch("custom_components.rct_stream.client.PROBE_LISTEN", 0.5):
+        task = asyncio.create_task(own_serial_again())
+        info = await async_probe("127.0.0.1", inverter.port)
+        await task
+    assert info["inverter_sn"] == "TEST000000000"

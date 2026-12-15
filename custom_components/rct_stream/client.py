@@ -18,6 +18,7 @@ from .const import (
     MAX_RECONNECT_DELAY,
     MAX_RETRY_INTERVAL,
     PLANT_OBJECTS,
+    PROBE_LISTEN,
     READ_TIMEOUT,
     RECONNECT_DELAY,
 )
@@ -206,9 +207,24 @@ class RctClient:
                 self._on_connection(connected)
 
 
+class MultipleInvertersError(ConnectionError):
+    """Responses with more than one serial number arrived: it is unclear which inverter was asked."""
+
+    def __init__(self, serials: set[str]) -> None:
+        super().__init__(f"{len(serials)} different serial numbers received")
+        self.serials = serials
+
+
 async def async_probe(host: str, port: int) -> dict[str, str]:
-    """Connect once and read the device info. Returns at least ``inverter_sn``."""
+    """Connect once and read the device info. Returns at least ``inverter_sn``.
+
+    Responses carry no sender: in a plant with several inverters the stream may also hold the serial
+    number of another inverter, and the first one is not necessarily that of the inverter asked. So the
+    probe keeps listening for a moment after the first serial number and raises
+    ``MultipleInvertersError`` if more than one arrived, instead of guessing.
+    """
     info: dict[str, str] = {}
+    serials: set[str] = set()
     parser = StreamParser()
     loop = asyncio.get_running_loop()
     async with asyncio.timeout(CONNECT_TIMEOUT):
@@ -217,10 +233,7 @@ async def async_probe(host: str, port: int) -> dict[str, str]:
         writer.write(b"".join(read_frame(name) for name in INFO_OBJECTS))
         await writer.drain()
         deadline = loop.time() + CONNECT_TIMEOUT
-        while not set(INFO_OBJECTS) <= info.keys():
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                break
+        while (remaining := deadline - loop.time()) > 0:
             try:
                 data = await asyncio.wait_for(reader.read(4096), remaining)
             except TimeoutError:
@@ -228,15 +241,19 @@ async def async_probe(host: str, port: int) -> dict[str, str]:
             if not data:
                 break
             for value in parser.feed(data):
+                if value.name == "inverter_sn":
+                    if not serials:
+                        # the rest is nice to have, do not wait long for it (nor for further serial numbers)
+                        deadline = min(deadline, loop.time() + PROBE_LISTEN)
+                    serials.add(str(value.value))
                 if value.name in INFO_OBJECTS and value.name not in info:
                     info[value.name] = str(value.value)
-                    if value.name == "inverter_sn":
-                        # the rest is nice to have, do not wait long for it
-                        deadline = min(deadline, loop.time() + 2)
     finally:
         writer.close()
         with contextlib.suppress(OSError):
             await writer.wait_closed()
-    if "inverter_sn" not in info:
+    if not serials:
         raise ConnectionError("no serial number received")
+    if len(serials) > 1:
+        raise MultipleInvertersError(serials)
     return info
