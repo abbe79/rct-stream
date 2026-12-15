@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # branches are tested through their pull request, so push only for main (no double runs)
   push:
+    branches: [main]
   pull_request:
 
 jobs:
