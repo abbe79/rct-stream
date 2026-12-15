@@ -89,15 +89,18 @@ class RctClient:
         delay = self._reconnect_delay
         failures = 0
         while True:
-            received = False
+            error: Exception | None = None
             try:
-                received = await self._session()
-                _LOGGER.debug("Connection to %s:%s closed by the inverter", self.host, self.port)
+                await self._session()
             except (OSError, TimeoutError) as ex:
-                failures += 1
-                log = _LOGGER.warning if failures == 1 else _LOGGER.debug
-                log("Connection to %s:%s failed: %s", self.host, self.port, ex or type(ex).__name__)
+                error = ex
+            except Exception as ex:
+                # Anything else (a bug, an unexpected exception from rctclient) must not end run():
+                # the connection would be gone for good, without a word.
+                error = ex
             finally:
+                # Data arrived on this connection: it worked, however it ended.
+                received = self.connected
                 self._set_connected(False)
                 self.parser.reset()
             if received:
@@ -107,17 +110,33 @@ class RctClient:
                 delay = self._reconnect_delay
             else:
                 delay = min(delay * 2, self._max_reconnect_delay)
+            if error is None:
+                _LOGGER.debug("Connection to %s:%s closed by the inverter", self.host, self.port)
+            else:
+                failures += 1
+                unexpected = not isinstance(error, (OSError, TimeoutError))
+                # only the first failure in a row is worth a warning (an error if it is a bug)
+                level = logging.DEBUG
+                if failures == 1:
+                    level = logging.ERROR if unexpected else logging.WARNING
+                _LOGGER.log(
+                    level,
+                    "Connection to %s:%s failed: %s",
+                    self.host,
+                    self.port,
+                    str(error) or type(error).__name__,
+                    exc_info=error if unexpected else None,
+                )
             await asyncio.sleep(delay)
 
-    async def _session(self) -> bool:
-        """One connection. Returns whether any data was received."""
+    async def _session(self) -> None:
+        """One connection, until the inverter closes it. ``connected`` is set once data arrived."""
         async with asyncio.timeout(CONNECT_TIMEOUT):
             reader, writer = await asyncio.open_connection(self.host, self.port)
         self.connections += 1
         # A new connection is a fresh chance: requests lost while the old one hung must not slow it down.
         self.unanswered.clear()
         poll_task: asyncio.Task | None = None
-        received = False
         try:
             writer.write(b"".join(read_frame(name) for name in (*INFO_OBJECTS, *PLANT_OBJECTS)))
             await writer.drain()
@@ -127,9 +146,8 @@ class RctClient:
                 async with asyncio.timeout(self._read_timeout):
                     data = await reader.read(4096)
                 if not data:
-                    return received
-                if not received:
-                    received = True
+                    return
+                if not self.connected:
                     self._set_connected(True)
                 self._handle(data)
         finally:
@@ -204,7 +222,11 @@ class RctClient:
         if connected != self.connected:
             self.connected = connected
             if self._on_connection:
-                self._on_connection(connected)
+                try:
+                    self._on_connection(connected)
+                except Exception:
+                    # like a bug in on_values: it must not end the session or run()
+                    _LOGGER.exception("Error handling the connection state of %s:%s", self.host, self.port)
 
 
 class MultipleInvertersError(ConnectionError):
