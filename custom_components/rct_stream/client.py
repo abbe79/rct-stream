@@ -103,7 +103,10 @@ class RctClient:
                 received = self.connected
                 self._set_connected(False)
                 self.parser.reset()
-            if received:
+            unexpected = error is not None and not isinstance(error, (OSError, TimeoutError))
+            # An unexpected error is likely to come back on the next connection (e.g. a frame the parser
+            # cannot handle): back off and keep quiet as for a failed connect, even if data arrived.
+            if received and not unexpected:
                 if failures > 1:
                     _LOGGER.info("Connection to %s:%s works again", self.host, self.port)
                 failures = 0
@@ -114,7 +117,6 @@ class RctClient:
                 _LOGGER.debug("Connection to %s:%s closed by the inverter", self.host, self.port)
             else:
                 failures += 1
-                unexpected = not isinstance(error, (OSError, TimeoutError))
                 # only the first failure in a row is worth a warning (an error if it is a bug)
                 level = logging.DEBUG
                 if failures == 1:
