@@ -34,7 +34,7 @@ directly to the inverter over the local network (TCP port 8899).
 Enabled by default: battery state of charge, battery power (discharging positive), PV power and
 energy per string, house consumption (power and energy), battery energy charged/discharged,
 battery temperature, state of health and cycles, next battery calibration, operating state, fault
-(binary) and faults (text). The device shows the model derived from the serial number and the firmware version.
+(binary) and fault message (text). The device shows the model derived from the serial number and the firmware version.
 
 Many more values are available but disabled: grid power (total and per phase) and voltages,
 frequency, phase loads, daily counters (PV, house, AC, grid import and feed-in), battery

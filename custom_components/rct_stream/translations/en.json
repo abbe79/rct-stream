@@ -148,7 +148,7 @@
         "name": "Fault bits {index}"
       },
       "faults": {
-        "name": "Faults"
+        "name": "Fault message"
       },
       "operating_state": {
         "name": "Operating state",
