@@ -21,6 +21,22 @@ from .protocol import Value
 
 _LOGGER = logging.getLogger(__name__)
 
+
+def foreign_issue_id(entry: ConfigEntry) -> str:
+    return f"foreign_inverter_{entry.entry_id}"
+
+
+def plant_issue_id(entry: ConfigEntry) -> str:
+    return f"inverter_plant_{entry.entry_id}"
+
+
+@callback
+def async_delete_issues(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Withdraw the repair issues of an entry (they are raised again if the cause is still there)."""
+    ir.async_delete_issue(hass, DOMAIN, foreign_issue_id(entry))
+    ir.async_delete_issue(hass, DOMAIN, plant_issue_id(entry))
+
+
 type ValueListener = Callable[[Any], None]
 
 
@@ -35,6 +51,7 @@ class RctHub:
         # serial numbers of other inverters whose responses showed up in the stream (multi-inverter plants)
         self.foreign_serials: set[str] = set()
         self.plant_role: str | None = None  # "master" or "slave" if the inverter says it is part of a plant
+        self._plant_values: dict[str, int] = {}  # last values of the PLANT_OBJECTS
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
         self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
         self.client = RctClient(
@@ -106,7 +123,7 @@ class RctHub:
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
-                f"foreign_inverter_{self.entry.entry_id}",
+                foreign_issue_id(self.entry),
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="foreign_inverter",
@@ -116,25 +133,40 @@ class RctHub:
 
     @callback
     def _check_plant(self, name: str, value: Any) -> None:
-        """Raise a repair issue if the inverter is the master or a slave of a plant with several inverters."""
+        """Keep a repair issue while the inverter is the master or a slave of a plant with several inverters.
+
+        Network mode (``wifi.sockb_protocol``: 0 standalone, 1 master, 2 slave) and number of slaves
+        (``net.n_descendants``) are judged together: a slave has no slaves either, so only both together
+        tell a standalone inverter, and only then the issue is withdrawn.
+        """
         try:
-            number = int(value)
-        except TypeError, ValueError:
+            self._plant_values[name] = int(value)
+        except TypeError, ValueError, OverflowError:
             return
-        if name == "wifi.sockb_protocol":
-            role = {1: "master", 2: "slave"}.get(number)
+        mode = self._plant_values.get("wifi.sockb_protocol")
+        slaves = self._plant_values.get("net.n_descendants")
+        if mode == 2:
+            role = "slave"
+        elif mode == 1 or (slaves or 0) > 0:
+            role = "master"
+        elif mode == 0 and slaves == 0:
+            role = None  # standalone
         else:
-            role = "master" if number > 0 else None
-        if role is None or self.plant_role == role:
+            return  # not known yet
+        if self.plant_role == role:
             return
         self.plant_role = role
+        if role is None:
+            _LOGGER.info("%s is no longer part of a plant with several inverters", self.entry.title)
+            ir.async_delete_issue(self.hass, DOMAIN, plant_issue_id(self.entry))
+            return
         _LOGGER.warning(
             "%s is the %s of a plant with several inverters; values may be mixed up", self.entry.title, role
         )
         ir.async_create_issue(
             self.hass,
             DOMAIN,
-            f"inverter_plant_{self.entry.entry_id}",
+            plant_issue_id(self.entry),
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=f"inverter_plant_{role}",
