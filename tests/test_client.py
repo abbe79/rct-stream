@@ -345,3 +345,34 @@ async def test_a_repeated_unexpected_error_backs_off(inverter, caplog):
         assert asyncio.get_running_loop().time() - started >= 0.5
     errors = [record for record in caplog.records if record.levelname == "ERROR"]
     assert len(errors) == 1
+
+
+async def test_a_cancel_while_a_connection_ends_stops_the_client(inverter):
+    """A cancel (unload, reload) that comes while the poll task is being stopped must not be swallowed."""
+    client = RctClient("127.0.0.1", inverter.port, lambda values: None, reconnect_delay=0.05)
+    stopping = asyncio.Event()
+
+    async def slow_to_stop(writer):
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            stopping.set()
+            await asyncio.sleep(0.2)
+            raise
+
+    client._poll = slow_to_stop
+    task = asyncio.create_task(client.run())
+    try:
+        await wait_for(lambda: client.connected)
+        await inverter.disconnect_all()
+        async with asyncio.timeout(2):
+            await stopping.wait()
+        task.cancel()
+        done, _ = await asyncio.wait([task], timeout=2)
+        assert task in done
+        assert task.cancelled()
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0.3)  # the slow poll task ends on its own

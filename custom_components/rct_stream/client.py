@@ -155,9 +155,11 @@ class RctClient:
         finally:
             if poll_task:
                 poll_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await poll_task
             writer.close()
+            if poll_task:
+                # not suppress(CancelledError) around "await poll_task": that would also swallow a cancel
+                # of run() itself, which then reconnected forever (e.g. after an unload or reload)
+                await asyncio.wait([poll_task])
             with contextlib.suppress(OSError):
                 await writer.wait_closed()
 
