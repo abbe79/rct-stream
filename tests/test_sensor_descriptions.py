@@ -35,7 +35,7 @@ def test_battery_bits_are_disabled_by_default() -> None:
 def test_status_words_with_flags() -> None:
     assert BY_KEY["battery_status"].status_flags
     assert BY_KEY["battery_status_extra"].status_flags
-    assert not BY_KEY["battery_status_bits"].status_flags
+    assert BY_KEY["battery_status_bits"].status_flags
 
 
 def test_keys_are_unique() -> None:

@@ -276,7 +276,12 @@
         "name": "Akku Kalibrierung Ladeleistung"
       },
       "battery_status_bits": {
-        "name": "Akku Status-Bits"
+        "name": "Akku Status-Bits",
+        "state_attributes": {
+          "flags": {
+            "name": "Gesetzte Bits"
+          }
+        }
       },
       "battery_status": {
         "name": "Akku Status",
