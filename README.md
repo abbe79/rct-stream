@@ -39,8 +39,9 @@ battery temperature, state of health and cycles, next battery calibration, opera
 Many more values are available but disabled: grid power (total and per phase) and voltages,
 frequency, phase loads, daily counters (PV, house, AC, grid import and feed-in), battery
 voltage/current and limits, lowest/highest cell voltage and temperature, state of charge target and
-limits, efficiency, measured capacity, cycles per battery module, calibration interval, insulation
-resistance, heat sink temperatures, raw fault bits, and the values an energy manager such as evcc
+limits (also the island minimum and the maintenance charge from the grid), state of charge strategy,
+efficiency, measured capacity, cycles per battery module, calibration settings (interval, days in
+advance, early start threshold, charge power), raw battery status words, insulation resistance, heat sink temperatures, raw fault bits, and the values an energy manager such as evcc
 sets (power reduction, external battery target power). Enable
 them in the UI: the integration reloads and from then on requests those values too. Only values of
 enabled entities are requested.

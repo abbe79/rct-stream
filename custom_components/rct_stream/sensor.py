@@ -122,6 +122,44 @@ def _percent(
     )
 
 
+def _setting_power(key: str, obj: str) -> RctSensorEntityDescription:
+    """A power setting of the inverter, read rarely."""
+    return RctSensorEntityDescription(
+        key=key,
+        translation_key=key,
+        rare=True,
+        objects=(obj,),
+        convert=to_tens,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    )
+
+
+def _status_word(key: str, obj: str) -> RctSensorEntityDescription:
+    """A raw status word of the battery. The meaning of its bits is not documented."""
+    return RctSensorEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=(obj,),
+        convert=int,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    )
+
+
+# power_mng.soc_strategy, "SOC target selection" in the protocol specification
+SOC_STRATEGIES: dict[int, str] = {
+    0: "current_soc",
+    1: "constant",
+    2: "external",
+    3: "battery_voltage",
+    4: "internal",
+    5: "schedule",
+}
+
+
 def _measurement(
     key: str, obj: str, unit: str, device_class: SensorDeviceClass | None, digits: int
 ) -> RctSensorEntityDescription:
@@ -241,6 +279,50 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     _percent("battery_soc_target", "battery.soc_target"),
     _percent("battery_soc_min", "power_mng.soc_min", diagnostic=True),
     _percent("battery_soc_max", "power_mng.soc_max", diagnostic=True),
+    # lower and upper target of the battery management; battery_soc_target is the one in use
+    _percent("battery_soc_target_low", "battery.soc_target_low", diagnostic=True, rare=True),
+    _percent("battery_soc_target_high", "battery.soc_target_high", diagnostic=True, rare=True),
+    # "Force SOC target" in the specification; it shows a value (e.g. 50 %) also when nothing is forced
+    _percent("battery_soc_target_setpoint", "power_mng.soc_target_set", diagnostic=True, rare=True),
+    _percent("battery_soc_min_island", "power_mng.soc_min_island", diagnostic=True, rare=True),
+    # below this state of charge the inverter charges the battery from the grid with the power below
+    _percent("battery_maintenance_charge_soc", "power_mng.soc_charge", diagnostic=True, rare=True),
+    _setting_power("battery_maintenance_charge_power", "power_mng.soc_charge_power"),
+    RctSensorEntityDescription(
+        key="battery_soc_strategy",
+        translation_key="battery_soc_strategy",
+        rare=True,
+        objects=("power_mng.soc_strategy",),
+        convert=lambda value: SOC_STRATEGIES.get(int(value)),
+        device_class=SensorDeviceClass.ENUM,
+        options=sorted(SOC_STRATEGIES.values()),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    RctSensorEntityDescription(
+        key="battery_calibration_days_in_advance",
+        translation_key="battery_calibration_days_in_advance",
+        rare=True,
+        objects=("power_mng.bat_calib_days_in_advance",),
+        convert=int,
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        device_class=SensorDeviceClass.DURATION,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    # within the days in advance a calibration starts early once the battery reaches this state of charge
+    _percent(
+        "battery_calibration_soc_threshold",
+        "bat_mng_struct.bat_calib_soc_threshold",
+        digits=1,
+        diagnostic=True,
+        rare=True,
+    ),
+    _setting_power("battery_calibration_charge_power", "power_mng.calib_charge_power"),
+    # raw status words: they show the phases of a calibration ("charging (adjust)", "charging (calibrate)")
+    _status_word("battery_status_bits", "battery.bat_status"),
+    _status_word("battery_status", "battery.status"),
+    _status_word("battery_status_extra", "battery.status2"),
     _percent("battery_efficiency", "battery.efficiency", digits=1, diagnostic=True, rare=True),
     _measurement("battery_voltage", "battery.voltage", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE, 1),
     _measurement("battery_current", "battery.current", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT, 2),

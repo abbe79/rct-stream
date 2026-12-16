@@ -224,6 +224,53 @@
       },
       "battery_module_cycles": {
         "name": "Battery module {index} cycles"
+      },
+      "battery_soc_target_low": {
+        "name": "Battery lower state of charge target"
+      },
+      "battery_soc_target_high": {
+        "name": "Battery upper state of charge target"
+      },
+      "battery_soc_target_setpoint": {
+        "name": "Battery state of charge target setpoint"
+      },
+      "battery_soc_min_island": {
+        "name": "Battery minimum state of charge (island)"
+      },
+      "battery_maintenance_charge_soc": {
+        "name": "Battery maintenance charge threshold"
+      },
+      "battery_maintenance_charge_power": {
+        "name": "Battery maintenance charge power"
+      },
+      "battery_soc_strategy": {
+        "name": "Battery state of charge strategy",
+        "state": {
+          "current_soc": "Current state of charge",
+          "constant": "Constant",
+          "external": "External",
+          "battery_voltage": "Battery voltage",
+          "internal": "Internal",
+          "schedule": "Schedule"
+        }
+      },
+      "battery_calibration_days_in_advance": {
+        "name": "Battery calibration days in advance"
+      },
+      "battery_calibration_soc_threshold": {
+        "name": "Battery calibration early start threshold"
+      },
+      "battery_calibration_charge_power": {
+        "name": "Battery calibration charge power"
+      },
+      "battery_status_bits": {
+        "name": "Battery status bits"
+      },
+      "battery_status": {
+        "name": "Battery status"
+      },
+      "battery_status_extra": {
+        "name": "Battery extra status"
       }
     }
   },

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from homeassistant.const import EntityCategory
 
 from custom_components.rct_stream.sensor import FAULTS_SENSOR, SENSORS
 
@@ -35,6 +36,19 @@ def test_keys_are_unique() -> None:
         ("battery_capacity_measured", 18.901891708374023, 18.9),
         ("insulation_resistance", 802444.75, 802),
         ("battery_module_cycles_6", 75, 75),
+        # values read from a real inverter during a calibration
+        ("battery_calibration_soc_threshold", 0.7991200089454651, 79.9),
+        ("battery_calibration_days_in_advance", 3, 3),
+        ("battery_calibration_charge_power", 1000.0, 1000),
+        ("battery_maintenance_charge_soc", 0.05000000074505806, 5),
+        ("battery_maintenance_charge_power", 100.0, 100),
+        ("battery_soc_target_high", 0.9700000286102295, 97),
+        ("battery_soc_target_setpoint", 0.5, 50),
+        ("battery_soc_min_island", 0.07000000029802322, 7),
+        ("battery_status_bits", 8, 8),
+        ("battery_status_extra", 65544, 65544),
+        ("battery_soc_strategy", 4, "internal"),
+        ("battery_soc_strategy", 9, None),
     ],
 )
 def test_conversion(key: str, raw: float, expected: float) -> None:
@@ -52,3 +66,35 @@ def test_measurements_show_all_their_digits() -> None:
     assert cell.suggested_display_precision == 4
     assert BY_KEY["battery_voltage"].suggested_display_precision == 1
     assert BY_KEY["grid_frequency"].suggested_display_precision == 2
+
+
+def test_calibration_and_charge_settings_are_disabled_diagnostics() -> None:
+    keys = [
+        "battery_soc_target_low",
+        "battery_soc_target_high",
+        "battery_soc_target_setpoint",
+        "battery_soc_min_island",
+        "battery_maintenance_charge_soc",
+        "battery_maintenance_charge_power",
+        "battery_soc_strategy",
+        "battery_calibration_days_in_advance",
+        "battery_calibration_soc_threshold",
+        "battery_calibration_charge_power",
+        "battery_status_bits",
+        "battery_status",
+        "battery_status_extra",
+    ]
+    for key in keys:
+        description = BY_KEY[key]
+        assert not description.entity_registry_enabled_default, key
+        assert description.entity_category == EntityCategory.DIAGNOSTIC, key
+    # settings change rarely; the status words show the phases of a calibration and are read more often
+    assert BY_KEY["battery_calibration_charge_power"].rare
+    assert BY_KEY["battery_soc_target_high"].rare
+    assert not BY_KEY["battery_status_bits"].rare
+
+
+@pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_soc_strategy_states_are_translated(file: str) -> None:
+    names = json.loads((COMPONENT / file).read_text())["entity"]["sensor"]
+    assert set(names["battery_soc_strategy"]["state"]) == set(BY_KEY["battery_soc_strategy"].options)

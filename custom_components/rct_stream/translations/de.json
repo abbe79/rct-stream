@@ -224,6 +224,53 @@
       },
       "battery_module_cycles": {
         "name": "Akkumodul {index} Zyklen"
+      },
+      "battery_soc_target_low": {
+        "name": "Akku unteres Ladeziel"
+      },
+      "battery_soc_target_high": {
+        "name": "Akku oberes Ladeziel"
+      },
+      "battery_soc_target_setpoint": {
+        "name": "Akku Ladeziel-Vorgabe"
+      },
+      "battery_soc_min_island": {
+        "name": "Akku Mindest-Ladestand Inselbetrieb"
+      },
+      "battery_maintenance_charge_soc": {
+        "name": "Akku Erhaltungsladung Schwelle"
+      },
+      "battery_maintenance_charge_power": {
+        "name": "Akku Erhaltungsladung Leistung"
+      },
+      "battery_soc_strategy": {
+        "name": "Akku Ladeziel-Strategie",
+        "state": {
+          "current_soc": "Aktueller Ladestand",
+          "constant": "Konstant",
+          "external": "Extern",
+          "battery_voltage": "Akkuspannung",
+          "internal": "Intern",
+          "schedule": "Zeitplan"
+        }
+      },
+      "battery_calibration_days_in_advance": {
+        "name": "Akku Kalibrierung Vorlauf"
+      },
+      "battery_calibration_soc_threshold": {
+        "name": "Akku Kalibrierung Schwelle für vorzeitigen Start"
+      },
+      "battery_calibration_charge_power": {
+        "name": "Akku Kalibrierung Ladeleistung"
+      },
+      "battery_status_bits": {
+        "name": "Akku Status-Bits"
+      },
+      "battery_status": {
+        "name": "Akku Status"
+      },
+      "battery_status_extra": {
+        "name": "Akku Zusatzstatus"
       }
     }
   },
