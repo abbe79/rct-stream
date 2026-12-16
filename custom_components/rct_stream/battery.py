@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-# Bits of battery.status (set by the inverter) and battery.status2 (reported by the battery management
-# system). The protocol specification does not describe them; the names follow the RCT module of openWB
-# and match what the words show during a calibration (bit 3 while charging to full, bit 8 once full).
+# Bits of battery.status (set by the inverter), battery.status2 (reported by the battery management system)
+# and battery.bat_status. The protocol specification does not describe them; the names follow the RCT
+# module of openWB and match what the words show during a calibration (bit 3 while charging to full, bit 8
+# once full, bit 10 while discharging to empty).
 # Bit 16 is set during the slow first part of a calibration ("Laden (justieren)" in the RCT app) and has
 # no name there, so it shows up as "bit_16". These names are not official RCT names.
 BATTERY_STATUS_FLAGS: dict[int, str] = {

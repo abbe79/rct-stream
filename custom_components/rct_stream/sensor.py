@@ -139,14 +139,14 @@ def _setting_power(key: str, obj: str) -> RctSensorEntityDescription:
     )
 
 
-def _status_word(key: str, obj: str, *, flags: bool = True) -> RctSensorEntityDescription:
-    """A raw status word of the battery; with ``flags`` the names of its set bits as attribute."""
+def _status_word(key: str, obj: str) -> RctSensorEntityDescription:
+    """A raw status word of the battery, with the names of its set bits as attribute."""
     return RctSensorEntityDescription(
         key=key,
         translation_key=key,
         objects=(obj,),
         convert=int,
-        status_flags=flags,
+        status_flags=True,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     )
@@ -323,9 +323,9 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     ),
     _setting_power("battery_calibration_charge_power", "power_mng.calib_charge_power"),
     # raw status words: they show the phases of a calibration ("charging (adjust)", "charging (calibrate)")
-    # openWB lists bat_status as a connection state (0 to 3), but it showed 8 during a calibration:
-    # its meaning is unclear, so only the raw value is shown
-    _status_word("battery_status_bits", "battery.bat_status", flags=False),
+    # openWB lists bat_status as a connection state (0 to 3), but during a calibration it showed the same
+    # bits as battery.status2 (8 while charging to full, 1024 while discharging to empty)
+    _status_word("battery_status_bits", "battery.bat_status"),
     _status_word("battery_status", "battery.status"),
     _status_word("battery_status_extra", "battery.status2"),
     _percent("battery_efficiency", "battery.efficiency", digits=1, diagnostic=True, rare=True),

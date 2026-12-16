@@ -272,6 +272,7 @@ async def test_battery_status_flags(hass: HomeAssistant, hub, entry) -> None:
         for platform, key in [
             ("sensor", "battery_status_extra"),
             ("sensor", "battery_status"),
+            ("sensor", "battery_status_bits"),
             ("binary_sensor", "battery_calibration"),
             ("binary_sensor", "battery_full"),
             ("binary_sensor", "battery_empty"),
@@ -294,8 +295,9 @@ async def test_battery_status_flags(hass: HomeAssistant, hub, entry) -> None:
     assert hass.states.get(entity_ids["battery_full"]).state == "on"
     assert hass.states.get(entity_ids["battery_balancing"]).state == "off"
 
-    hub._handle_values([Value(0, "battery.status2", 1024)])  # discharging to empty
+    hub._handle_values([Value(0, "battery.status2", 1024), Value(0, "battery.bat_status", 1024)])  # discharging
     await hass.async_block_till_done()
+    assert hass.states.get(entity_ids["battery_status_bits"]).attributes["flags"] == ["calibration_low"]
     assert hass.states.get(entity_ids["battery_calibration"]).state == "on"
     assert hass.states.get(entity_ids["battery_full"]).state == "off"
     assert hass.states.get(entity_ids["battery_status_extra"]).attributes["flags"] == ["calibration_low"]

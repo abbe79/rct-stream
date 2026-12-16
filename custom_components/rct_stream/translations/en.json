@@ -276,7 +276,12 @@
         "name": "Battery calibration charge power"
       },
       "battery_status_bits": {
-        "name": "Battery status bits"
+        "name": "Battery status bits",
+        "state_attributes": {
+          "flags": {
+            "name": "Flags"
+          }
+        }
       },
       "battery_status": {
         "name": "Battery status",
