@@ -27,6 +27,18 @@
     "binary_sensor": {
       "fault": {
         "name": "Fault"
+      },
+      "battery_calibration": {
+        "name": "Battery calibration"
+      },
+      "battery_full": {
+        "name": "Battery full"
+      },
+      "battery_empty": {
+        "name": "Battery empty"
+      },
+      "battery_balancing": {
+        "name": "Battery balancing"
       }
     },
     "sensor": {
@@ -267,10 +279,20 @@
         "name": "Battery status bits"
       },
       "battery_status": {
-        "name": "Battery status"
+        "name": "Battery status",
+        "state_attributes": {
+          "flags": {
+            "name": "Flags"
+          }
+        }
       },
       "battery_status_extra": {
-        "name": "Battery extra status"
+        "name": "Battery extra status",
+        "state_attributes": {
+          "flags": {
+            "name": "Flags"
+          }
+        }
       }
     }
   },

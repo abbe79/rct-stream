@@ -265,6 +265,52 @@ async def test_next_battery_calibration(hass: HomeAssistant, hub) -> None:
     assert state(hass, "battery_next_calibration").state == "unknown"
 
 
+async def test_battery_status_flags(hass: HomeAssistant, hub, entry) -> None:
+    registry = er.async_get(hass)
+    entity_ids = {
+        key: registry.async_get_entity_id(platform, DOMAIN, f"{SERIAL}_{key}")
+        for platform, key in [
+            ("sensor", "battery_status_extra"),
+            ("sensor", "battery_status"),
+            ("binary_sensor", "battery_calibration"),
+            ("binary_sensor", "battery_full"),
+            ("binary_sensor", "battery_empty"),
+            ("binary_sensor", "battery_balancing"),
+        ]
+    }
+    for entity_id in entity_ids.values():
+        registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = entry.runtime_data
+    assert "battery.status2" in hub.client._wanted()
+
+    hub._handle_values([Value(0, "battery.status2", 264)])
+    await hass.async_block_till_done()
+    extra = hass.states.get(entity_ids["battery_status_extra"])
+    assert extra.state == "264"
+    assert extra.attributes["flags"] == ["calibration_high", "full"]
+    assert hass.states.get(entity_ids["battery_calibration"]).state == "on"
+    assert hass.states.get(entity_ids["battery_full"]).state == "on"
+    assert hass.states.get(entity_ids["battery_balancing"]).state == "off"
+
+    hub._handle_values([Value(0, "battery.status2", 1024)])  # discharging to empty
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_ids["battery_calibration"]).state == "on"
+    assert hass.states.get(entity_ids["battery_full"]).state == "off"
+    assert hass.states.get(entity_ids["battery_status_extra"]).attributes["flags"] == ["calibration_low"]
+
+    hub._handle_values([Value(0, "battery.status2", 65536)])  # adjusting at the start of a calibration
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_ids["battery_calibration"]).state == "on"
+
+    hub._handle_values([Value(0, "battery.status2", 512), Value(0, "battery.status", 512)])
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_ids["battery_empty"]).state == "on"
+    assert hass.states.get(entity_ids["battery_calibration"]).state == "off"
+    assert hass.states.get(entity_ids["battery_status"]).attributes["flags"] == ["empty"]
+
+
 async def test_operating_state_and_device(hass: HomeAssistant, hub) -> None:
     hub._handle_values([Value(0, "prim_sm.state", 13)])
     await hass.async_block_till_done()

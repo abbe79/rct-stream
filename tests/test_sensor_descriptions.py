@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from homeassistant.const import EntityCategory
 
+from custom_components.rct_stream.binary_sensor import BATTERY_BITS, FAULT
 from custom_components.rct_stream.sensor import FAULTS_SENSOR, SENSORS
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "rct_stream"
@@ -17,6 +18,24 @@ def test_every_sensor_has_a_name(file: str) -> None:
     names = json.loads((COMPONENT / file).read_text())["entity"]["sensor"]
     missing = {d.translation_key for d in (*SENSORS, FAULTS_SENSOR)} - names.keys()
     assert not missing
+
+
+@pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_every_binary_sensor_has_a_name(file: str) -> None:
+    names = json.loads((COMPONENT / file).read_text())["entity"]["binary_sensor"]
+    assert not {d.translation_key for d in (FAULT, *BATTERY_BITS)} - names.keys()
+
+
+def test_battery_bits_are_disabled_by_default() -> None:
+    assert BATTERY_BITS
+    assert not any(d.entity_registry_enabled_default for d in BATTERY_BITS)
+    assert all(d.mask for d in BATTERY_BITS)
+
+
+def test_status_words_with_flags() -> None:
+    assert BY_KEY["battery_status"].status_flags
+    assert BY_KEY["battery_status_extra"].status_flags
+    assert not BY_KEY["battery_status_bits"].status_flags
 
 
 def test_keys_are_unique() -> None:

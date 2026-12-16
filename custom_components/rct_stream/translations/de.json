@@ -27,6 +27,18 @@
     "binary_sensor": {
       "fault": {
         "name": "Störung"
+      },
+      "battery_calibration": {
+        "name": "Akku Kalibrierung"
+      },
+      "battery_full": {
+        "name": "Akku voll"
+      },
+      "battery_empty": {
+        "name": "Akku leer"
+      },
+      "battery_balancing": {
+        "name": "Akku Zellausgleich"
       }
     },
     "sensor": {
@@ -267,10 +279,20 @@
         "name": "Akku Status-Bits"
       },
       "battery_status": {
-        "name": "Akku Status"
+        "name": "Akku Status",
+        "state_attributes": {
+          "flags": {
+            "name": "Gesetzte Bits"
+          }
+        }
       },
       "battery_status_extra": {
-        "name": "Akku Zusatzstatus"
+        "name": "Akku Zusatzstatus",
+        "state_attributes": {
+          "flags": {
+            "name": "Gesetzte Bits"
+          }
+        }
       }
     }
   },
