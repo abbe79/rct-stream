@@ -31,6 +31,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 
 from . import RctConfigEntry
+from .battery import battery_status_flags
 from .const import FAULT_OBJECTS, STEP_BACK_CONFIRMATIONS, THROTTLE_INTERVAL
 from .device import OPERATING_STATES
 from .entity import RctEntity
@@ -71,6 +72,7 @@ class RctSensorEntityDescription(SensorEntityDescription):
     throttle: bool = False  # write at most every THROTTLE_INTERVAL seconds
     expires: bool = True  # unavailable after UNAVAILABLE_AFTER without value
     monotonic: bool = False  # drop 0 and unconfirmed steps back (lifetime energy counters, see const)
+    status_flags: bool = False  # battery status word: names of the set bits as attribute (see battery.py)
 
 
 def _power(key: str, obj: str, *, enabled: bool = False, fast: bool = False) -> RctSensorEntityDescription:
@@ -137,13 +139,14 @@ def _setting_power(key: str, obj: str) -> RctSensorEntityDescription:
     )
 
 
-def _status_word(key: str, obj: str) -> RctSensorEntityDescription:
-    """A raw status word of the battery. The meaning of its bits is not documented."""
+def _status_word(key: str, obj: str, *, flags: bool = True) -> RctSensorEntityDescription:
+    """A raw status word of the battery; with ``flags`` the names of its set bits as attribute."""
     return RctSensorEntityDescription(
         key=key,
         translation_key=key,
         objects=(obj,),
         convert=int,
+        status_flags=flags,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     )
@@ -320,7 +323,9 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     ),
     _setting_power("battery_calibration_charge_power", "power_mng.calib_charge_power"),
     # raw status words: they show the phases of a calibration ("charging (adjust)", "charging (calibrate)")
-    _status_word("battery_status_bits", "battery.bat_status"),
+    # openWB lists bat_status as a connection state (0 to 3), but it showed 8 during a calibration:
+    # its meaning is unclear, so only the raw value is shown
+    _status_word("battery_status_bits", "battery.bat_status", flags=False),
     _status_word("battery_status", "battery.status"),
     _status_word("battery_status_extra", "battery.status2"),
     _percent("battery_efficiency", "battery.efficiency", digits=1, diagnostic=True, rare=True),
@@ -440,11 +445,17 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: RctConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     hub = entry.runtime_data
-    entities: list[SensorEntity] = [
-        (RctCounterSensor if description.monotonic else RctSensor)(hub, description) for description in SENSORS
-    ]
+    entities: list[SensorEntity] = [_sensor(hub, description) for description in SENSORS]
     entities.append(RctFaultsSensor(hub))
     async_add_entities(entities)
+
+
+def _sensor(hub: RctHub, description: RctSensorEntityDescription) -> RctSensor:
+    if description.monotonic:
+        return RctCounterSensor(hub, description)
+    if description.status_flags:
+        return RctStatusWordSensor(hub, description)
+    return RctSensor(hub, description)
 
 
 class RctSensor(RctEntity, SensorEntity):
@@ -530,6 +541,16 @@ class RctCounterSensor(RctSensor, RestoreSensor):
             if restored is not None and restored > 0:
                 self._attr_native_value = restored
         await super().async_added_to_hass()
+
+
+class RctStatusWordSensor(RctSensor):
+    """A battery status word: the raw value as state, the names of the set bits as attribute."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._attr_native_value is None:
+            return None
+        return {"flags": battery_status_flags(self._attr_native_value)}
 
 
 class RctFaultsSensor(RctEntity, SensorEntity):

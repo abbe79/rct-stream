@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import RctConfigEntry
+from .battery import BIT_ADJUST, BIT_BALANCING, BIT_CALIBRATION_HIGH, BIT_CALIBRATION_LOW, BIT_EMPTY, BIT_FULL
 from .const import FAULT_OBJECTS
 from .entity import RctEntity
 from .faults import FaultWords
@@ -26,6 +27,7 @@ class RctBinarySensorEntityDescription(BinarySensorEntityDescription):
     fast: bool = False
     rare: bool = False
     expires: bool = True
+    mask: int = 0  # status bits: on while any of these bits is set
 
 
 FAULT = RctBinarySensorEntityDescription(
@@ -36,10 +38,49 @@ FAULT = RctBinarySensorEntityDescription(
 )
 
 
+def _battery_bit(key: str, mask: int) -> RctBinarySensorEntityDescription:
+    """A bit of battery.status2, the status the battery management system reports (see battery.py)."""
+    return RctBinarySensorEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=("battery.status2",),
+        mask=mask,
+        entity_registry_enabled_default=False,
+    )
+
+
+BATTERY_BITS: tuple[RctBinarySensorEntityDescription, ...] = (
+    # adjusting, charging to full and discharging to empty: the phases of a calibration
+    _battery_bit("battery_calibration", BIT_ADJUST | BIT_CALIBRATION_HIGH | BIT_CALIBRATION_LOW),
+    _battery_bit("battery_full", BIT_FULL),
+    _battery_bit("battery_empty", BIT_EMPTY),
+    _battery_bit("battery_balancing", BIT_BALANCING),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: RctConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities([RctFaultBinarySensor(entry.runtime_data, FAULT)])
+    hub = entry.runtime_data
+    async_add_entities(
+        [RctFaultBinarySensor(hub, FAULT), *(RctBitBinarySensor(hub, description) for description in BATTERY_BITS)]
+    )
+
+
+class RctBitBinarySensor(RctEntity, BinarySensorEntity):
+    """On while any bit of the description's mask is set in its status word."""
+
+    entity_description: RctBinarySensorEntityDescription
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        try:
+            new = bool(int(value) & self.entity_description.mask)
+        except TypeError, ValueError, OverflowError:
+            return False
+        if new == self._attr_is_on:
+            return False
+        self._attr_is_on = new
+        return True
 
 
 class RctFaultBinarySensor(RctEntity, BinarySensorEntity):
