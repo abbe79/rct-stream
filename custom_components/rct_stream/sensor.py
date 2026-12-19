@@ -189,7 +189,8 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         convert=to_percent_1,
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=1,
-        # no device_class battery: Home Assistant would list the home battery as a device battery
+        # device_class battery: the energy dashboard only offers such sensors as state of charge
+        device_class=SensorDeviceClass.BATTERY,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     # discharging positive, charging negative (as the inverter reports it)
