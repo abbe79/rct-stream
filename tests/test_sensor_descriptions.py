@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
-from homeassistant.const import EntityCategory
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
+from homeassistant.const import PERCENTAGE, EntityCategory
 
 from custom_components.rct_stream.binary_sensor import BATTERY_BITS, FAULT
 from custom_components.rct_stream.sensor import FAULTS_SENSOR, SENSORS
@@ -36,6 +37,14 @@ def test_status_words_with_flags() -> None:
     assert BY_KEY["battery_status"].status_flags
     assert BY_KEY["battery_status_extra"].status_flags
     assert BY_KEY["battery_status_bits"].status_flags
+
+
+def test_state_of_charge_is_a_battery() -> None:
+    # the energy dashboard offers only sensors with device class battery as state of charge
+    soc = BY_KEY["battery_soc"]
+    assert soc.device_class == SensorDeviceClass.BATTERY
+    assert soc.state_class == SensorStateClass.MEASUREMENT
+    assert soc.native_unit_of_measurement == PERCENTAGE
 
 
 def test_keys_are_unique() -> None:
