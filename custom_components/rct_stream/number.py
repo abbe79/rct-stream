@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import RctConfigEntry
 from .const import CONF_ALLOW_WRITE, DOMAIN
 from .entity import RctEntity
+from .protocol import MAX_LOAD_DISCHARGE_POWER
 
 SOC_MIN = "power_mng.soc_min"
 SOC_MAX = "power_mng.soc_max"
@@ -70,6 +71,21 @@ NUMBERS: tuple[RctNumberEntityDescription, ...] = (
         native_min_value=0,
         native_max_value=10000,
         native_step=50,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=NumberDeviceClass.POWER,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    # "Max. ins Last Batterie Entladeleistung" in the RCT Power app (an object unknown to rctclient, see
+    # protocol.EXTRA_OBJECTS): caps the battery power that covers the house load, e.g. so that a heat pump and
+    # an oven do not empty the battery within minutes
+    RctNumberEntityDescription(
+        key="battery_max_discharge_power",
+        translation_key="battery_max_discharge_power",
+        objects=(MAX_LOAD_DISCHARGE_POWER,),
+        native_min_value=0,
+        native_max_value=10000,
+        native_step=100,
         native_unit_of_measurement=UnitOfPower.WATT,
         device_class=NumberDeviceClass.POWER,
         mode=NumberMode.BOX,

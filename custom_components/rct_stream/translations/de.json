@@ -318,6 +318,9 @@
       },
       "battery_maintenance_charge_power": {
         "name": "Akku Erhaltungsladung Leistung"
+      },
+      "battery_max_discharge_power": {
+        "name": "Akku maximale Entladeleistung ins Haus"
       }
     },
     "select": {
@@ -356,7 +359,7 @@
           "allow_write": "Schreibzugriff erlauben"
         },
         "data_description": {
-          "allow_write": "Bietet Entitäten an, die einige Akku-Einstellungen ändern (Ladestand-Grenzen, Erhaltungsladung, Strategie). Änderungen liegen nur im RAM des Wechselrichters: Nach einem Neustart des Wechselrichters gelten wieder seine gespeicherten Einstellungen. Die RCT-Power-App kann sie überschreiben."
+          "allow_write": "Bietet Entitäten an, die einige Akku-Einstellungen ändern (Ladestand-Grenzen, Erhaltungsladung, Strategie, maximale Entladeleistung). Änderungen liegen nur im RAM des Wechselrichters: Nach einem Neustart des Wechselrichters gelten wieder seine gespeicherten Einstellungen. Die RCT-Power-App kann sie überschreiben."
         }
       }
     }

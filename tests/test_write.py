@@ -10,11 +10,19 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from rctclient.registry import REGISTRY
+from rctclient.frame import make_frame
 from rctclient.types import Command
+from rctclient.utils import encode_value
 
 from custom_components.rct_stream.const import CONF_ALLOW_WRITE, DOMAIN
-from custom_components.rct_stream.protocol import WRITABLE_OBJECTS, Value, write_frame
+from custom_components.rct_stream.protocol import (
+    MAX_LOAD_DISCHARGE_POWER,
+    WRITABLE_OBJECTS,
+    StreamParser,
+    Value,
+    object_info,
+    write_frame,
+)
 
 SERIAL = "TEST000000000"
 WRITE = "custom_components.rct_stream.client.RctClient.write"
@@ -47,7 +55,7 @@ def entity_id(hass: HomeAssistant, domain: str, key: str) -> str | None:
 
 
 def feed(hub, **values) -> None:
-    hub._handle_values([Value(REGISTRY.get_by_name(name).object_id, name, value) for name, value in values.items()])
+    hub._handle_values([Value(object_info(name).object_id, name, value) for name, value in values.items()])
 
 
 SETTINGS = {
@@ -59,7 +67,14 @@ SETTINGS = {
 
 
 def test_only_volatile_settings_can_be_written() -> None:
-    for name in ("com_service", "pas.period", "power_mng.battery_power_extern", "battery.soc"):
+    for name in (
+        "com_service",
+        "pas.period",
+        "power_mng.battery_power_extern",
+        "p_rec_lim[0]",
+        "p_rec_lim[1]",
+        "battery.soc",
+    ):
         with pytest.raises(ValueError):
             write_frame(name, 0)
     assert "com_service" not in WRITABLE_OBJECTS
@@ -99,6 +114,26 @@ async def test_number_writes_the_raw_value(hass: HomeAssistant) -> None:
         write.reset_mock()
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 20}, blocking=True)
         write.assert_not_awaited()
+
+
+async def test_max_discharge_power(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **{MAX_LOAD_DISCHARGE_POWER: 10000.0})
+    await hass.async_block_till_done()
+    power = entity_id(hass, "number", "battery_max_discharge_power")
+    assert hass.states.get(power).state == "10000.0"
+    with patch(WRITE, AsyncMock()) as write:
+        await hass.services.async_call("number", "set_value", {"entity_id": power, "value": 3000}, blocking=True)
+    write.assert_awaited_once_with(MAX_LOAD_DISCHARGE_POWER, 3000.0)
+
+
+def test_extra_object_is_decoded_and_written_by_its_id() -> None:
+    payload = encode_value(object_info(MAX_LOAD_DISCHARGE_POWER).response_data_type, 9000.0)
+    values = StreamParser().feed(make_frame(Command.RESPONSE, 0x9AF45866, payload))
+    assert [(v.name, v.value) for v in values] == [(MAX_LOAD_DISCHARGE_POWER, 9000.0)]
+    assert write_frame(MAX_LOAD_DISCHARGE_POWER, 3000.0) == make_frame(
+        Command.WRITE, 0x9AF45866, encode_value(object_info(MAX_LOAD_DISCHARGE_POWER).request_data_type, 3000.0)
+    )
 
 
 @pytest.mark.parametrize(
