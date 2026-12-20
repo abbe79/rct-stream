@@ -1,0 +1,183 @@
+"""Write access: option, number and select entities, limits, and what must never be written."""
+
+import asyncio
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from rctclient.registry import REGISTRY
+from rctclient.types import Command
+
+from custom_components.rct_stream.const import CONF_ALLOW_WRITE, DOMAIN
+from custom_components.rct_stream.protocol import WRITABLE_OBJECTS, Value, write_frame
+
+SERIAL = "TEST000000000"
+WRITE = "custom_components.rct_stream.client.RctClient.write"
+
+
+def make_entry(hass: HomeAssistant, allow_write: bool) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Inverter",
+        unique_id=SERIAL,
+        data={CONF_HOST: "192.0.2.1", CONF_PORT: 8899},
+        options={CONF_ALLOW_WRITE: allow_write},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def setup(hass: HomeAssistant, entry: MockConfigEntry):
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    with patch("custom_components.rct_stream.client.RctClient.run", idle):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry.runtime_data
+
+
+def entity_id(hass: HomeAssistant, domain: str, key: str) -> str | None:
+    return er.async_get(hass).async_get_entity_id(domain, DOMAIN, f"{SERIAL}_{key}")
+
+
+def feed(hub, **values) -> None:
+    hub._handle_values([Value(REGISTRY.get_by_name(name).object_id, name, value) for name, value in values.items()])
+
+
+SETTINGS = {
+    "power_mng.soc_min": 0.2,
+    "power_mng.soc_max": 0.97,
+    "power_mng.soc_charge": 0.05,
+    "power_mng.soc_strategy": 4,
+}
+
+
+def test_only_volatile_settings_can_be_written() -> None:
+    for name in ("com_service", "pas.period", "power_mng.battery_power_extern", "battery.soc"):
+        with pytest.raises(ValueError):
+            write_frame(name, 0)
+    assert "com_service" not in WRITABLE_OBJECTS
+    frame = write_frame("power_mng.soc_min", 0.2)
+    assert frame[1] == Command.WRITE
+
+
+async def test_no_entities_without_the_option(hass: HomeAssistant) -> None:
+    await setup(hass, make_entry(hass, False))
+    assert entity_id(hass, "number", "battery_soc_min") is None
+    assert entity_id(hass, "select", "battery_soc_strategy") is None
+
+
+async def test_options_flow_enables_write_access(hass: HomeAssistant) -> None:
+    entry = make_entry(hass, False)
+    await setup(hass, entry)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    with patch("custom_components.rct_stream.client.RctClient.run", AsyncMock()):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_ALLOW_WRITE: True})
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_ALLOW_WRITE] is True
+    assert entity_id(hass, "number", "battery_soc_min")
+
+
+async def test_number_writes_the_raw_value(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    soc_min = entity_id(hass, "number", "battery_soc_min")
+    assert hass.states.get(soc_min).state == "20.0"
+    with patch(WRITE, AsyncMock()) as write:
+        await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 30}, blocking=True)
+        write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
+        # unchanged values are not written
+        write.reset_mock()
+        await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 20}, blocking=True)
+        write.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("battery_soc_min", 97),  # not below the maximum
+        ("battery_soc_min", 5),  # not above the maintenance charge threshold
+        ("battery_soc_max", 20),  # not above the minimum
+        ("battery_maintenance_charge_soc", 20),  # not below the minimum
+    ],
+)
+async def test_number_limits(hass: HomeAssistant, key: str, value: float) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    with patch(WRITE, AsyncMock()) as write, pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id(hass, "number", key), "value": value}, blocking=True
+        )
+    write.assert_not_awaited()
+
+
+async def test_number_refuses_while_a_limit_is_unknown(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **{"power_mng.soc_min": 0.2})
+    await hass.async_block_till_done()
+    with patch(WRITE, AsyncMock()) as write, pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entity_id(hass, "number", "battery_soc_min"), "value": 25},
+            blocking=True,
+        )
+    write.assert_not_awaited()
+
+
+async def test_select_strategy(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    select = entity_id(hass, "select", "battery_soc_strategy")
+    assert hass.states.get(select).state == "internal"
+    with patch(WRITE, AsyncMock()) as write:
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": select, "option": "constant"}, blocking=True
+        )
+        write.assert_awaited_once_with("power_mng.soc_strategy", 1)
+        write.reset_mock()
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                "select", "select_option", {"entity_id": select, "option": "external"}, blocking=True
+            )
+        write.assert_not_awaited()
+
+
+async def test_no_write_in_a_plant(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    feed(hub, **{"wifi.sockb_protocol": 1, "net.n_descendants": 1})
+    await hass.async_block_till_done()
+    with patch(WRITE, AsyncMock()) as write, pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entity_id(hass, "number", "battery_soc_max"), "value": 90},
+            blocking=True,
+        )
+    write.assert_not_awaited()
+
+
+async def test_not_connected(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {"entity_id": entity_id(hass, "number", "battery_soc_max"), "value": 90},
+            blocking=True,
+        )
+    assert err.value.translation_key == "write_not_connected"

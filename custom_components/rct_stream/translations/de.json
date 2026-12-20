@@ -299,6 +299,39 @@
           }
         }
       }
+    },
+    "number": {
+      "battery_soc_min": {
+        "name": "Akku Mindest-Ladestand"
+      },
+      "battery_soc_max": {
+        "name": "Akku Maximal-Ladestand"
+      },
+      "battery_soc_min_island": {
+        "name": "Akku Mindest-Ladestand Inselbetrieb"
+      },
+      "battery_maintenance_charge_soc": {
+        "name": "Akku Erhaltungsladung Schwelle"
+      },
+      "battery_soc_target_setpoint": {
+        "name": "Akku Ladeziel-Vorgabe"
+      },
+      "battery_maintenance_charge_power": {
+        "name": "Akku Erhaltungsladung Leistung"
+      }
+    },
+    "select": {
+      "battery_soc_strategy": {
+        "name": "Akku Ladeziel-Strategie",
+        "state": {
+          "current_soc": "Aktueller Ladestand",
+          "constant": "Konstant",
+          "external": "Extern",
+          "battery_voltage": "Akkuspannung",
+          "internal": "Intern",
+          "schedule": "Zeitplan"
+        }
+      }
     }
   },
   "issues": {
@@ -313,6 +346,39 @@
     "inverter_plant_slave": {
       "title": "{name} ist Slave einer Anlage mit mehreren Wechselrichtern",
       "description": "{name} meldet, dass er an einem Master-Wechselrichter hängt (Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte mehrerer Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "data": {
+          "allow_write": "Schreibzugriff erlauben"
+        },
+        "data_description": {
+          "allow_write": "Bietet Entitäten an, die einige Akku-Einstellungen ändern (Ladestand-Grenzen, Erhaltungsladung, Strategie). Änderungen liegen nur im RAM des Wechselrichters: Nach einem Neustart des Wechselrichters gelten wieder seine gespeicherten Einstellungen. Die RCT-Power-App kann sie überschreiben."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "write_plant": {
+      "message": "Schreiben ist gesperrt: Auf dieser Verbindung sind Antworten eines anderen Wechselrichters aufgetaucht."
+    },
+    "write_not_connected": {
+      "message": "Keine Verbindung zum Wechselrichter, der Wert wurde nicht geschrieben."
+    },
+    "write_limit_unknown": {
+      "message": "Eine abhängige Einstellung wurde noch nicht vom Wechselrichter gelesen. Bitte gleich noch einmal versuchen."
+    },
+    "write_must_be_below": {
+      "message": "Der Wert muss unter {limit} liegen."
+    },
+    "write_must_be_above": {
+      "message": "Der Wert muss über {limit} liegen."
+    },
+    "write_strategy_not_selectable": {
+      "message": "Die Strategie „{option}“ kann hier nicht gewählt werden."
     }
   }
 }

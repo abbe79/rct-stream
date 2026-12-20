@@ -48,7 +48,8 @@ CI (`.github/workflows/ci.yml`) runs these plus `hassfest` and the HACS validati
 The integration talks to a real inverter of the user. Be conservative:
 
 - Only READ requests. Never send WRITE commands unless explicitly asked for a specific change,
-  and then only volatile values.
+  and then only volatile values. The only writable objects are listed in `protocol.WRITABLE_OBJECTS`
+  (behind the option "allow write access", off by default); `write_frame` refuses every other object.
 - Never trigger "write to flash" (`com_service` = 5), not even as an option.
 - Never write `pas.period`, and do not use READ_PERIODICALLY: it stays active on the inverter for
   all clients.

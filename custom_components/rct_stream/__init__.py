@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 
 from .hub import RctHub, async_delete_issues
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SELECT, Platform.SENSOR]
 
 type RctConfigEntry = ConfigEntry[RctHub]
 

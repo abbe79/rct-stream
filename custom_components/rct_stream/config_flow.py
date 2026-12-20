@@ -6,11 +6,12 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.core import callback
 
 from .client import MultipleInvertersError, async_probe
-from .const import DEFAULT_NAME, DEFAULT_PORT, DOMAIN
+from .const import CONF_ALLOW_WRITE, DEFAULT_NAME, DEFAULT_PORT, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,6 +20,11 @@ class RctStreamConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up an inverter."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> RctStreamOptionsFlow:
+        return RctStreamOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -57,3 +63,17 @@ class RctStreamConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+
+class RctStreamOptionsFlow(OptionsFlowWithReload):
+    """Options; the entry is reloaded after a change, so the entities follow at once."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_ALLOW_WRITE, default=self.config_entry.options.get(CONF_ALLOW_WRITE, False)): bool,
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

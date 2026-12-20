@@ -1,0 +1,124 @@
+"""Battery settings that can be changed (only with the option "allow write access").
+
+All of them are volatile: the inverter keeps a written value in RAM and returns to the value stored in its
+flash after a restart. The integration never stores anything in flash (see protocol.WRITABLE_OBJECTS).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberEntityDescription, NumberMode
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfPower
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import RctConfigEntry
+from .const import CONF_ALLOW_WRITE, DOMAIN
+from .entity import RctEntity
+
+SOC_MIN = "power_mng.soc_min"
+SOC_MAX = "power_mng.soc_max"
+SOC_CHARGE = "power_mng.soc_charge"
+
+
+@dataclass(frozen=True, kw_only=True)
+class RctNumberEntityDescription(NumberEntityDescription):
+    """A setting held in one inverter object; ``scale`` converts the raw value to the shown one."""
+
+    objects: tuple[str, ...]
+    scale: float = 1.0
+    fast: bool = False
+    rare: bool = True  # settings change rarely; a write reads its object back at once
+    expires: bool = True
+    # (object, "below" or "above"): the new value must stay below or above that object's current value
+    limits: tuple[tuple[str, str], ...] = ()
+
+
+def _soc(
+    key: str, obj: str, minimum: float, maximum: float, limits: tuple[tuple[str, str], ...] = ()
+) -> RctNumberEntityDescription:
+    return RctNumberEntityDescription(
+        key=key,
+        translation_key=key,
+        objects=(obj,),
+        scale=100,
+        native_min_value=minimum,
+        native_max_value=maximum,
+        native_step=1,
+        native_unit_of_measurement=PERCENTAGE,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+        limits=limits,
+    )
+
+
+NUMBERS: tuple[RctNumberEntityDescription, ...] = (
+    # the battery is not discharged below soc_min (in grid mode); below soc_charge it is charged from the grid
+    _soc("battery_soc_min", SOC_MIN, 5, 95, limits=((SOC_MAX, "below"), (SOC_CHARGE, "above"))),
+    _soc("battery_soc_max", SOC_MAX, 50, 100, limits=((SOC_MIN, "above"),)),
+    _soc("battery_soc_min_island", "power_mng.soc_min_island", 5, 100),
+    _soc("battery_maintenance_charge_soc", SOC_CHARGE, 0, 50, limits=((SOC_MIN, "below"),)),
+    # the fixed target with the strategy "constant"
+    _soc("battery_soc_target_setpoint", "power_mng.soc_target_set", 5, 100),
+    RctNumberEntityDescription(
+        key="battery_maintenance_charge_power",
+        translation_key="battery_maintenance_charge_power",
+        objects=("power_mng.soc_charge_power",),
+        native_min_value=0,
+        native_max_value=10000,
+        native_step=50,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=NumberDeviceClass.POWER,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: RctConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    if not entry.options.get(CONF_ALLOW_WRITE, False):
+        return
+    hub = entry.runtime_data
+    async_add_entities(RctNumber(hub, description) for description in NUMBERS)
+
+
+class RctNumber(RctEntity, NumberEntity):
+    """A volatile setting of the inverter."""
+
+    entity_description: RctNumberEntityDescription
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        try:
+            new = round(float(value) * self.entity_description.scale, 1)
+        except TypeError, ValueError, OverflowError:
+            return False
+        if new == self._attr_native_value:
+            return False
+        self._attr_native_value = new
+        return True
+
+    async def async_set_native_value(self, value: float) -> None:
+        description = self.entity_description
+        for obj, side in description.limits:
+            other = self.hub.last_values.get(obj)
+            if other is None:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="write_limit_unknown")
+            limit = round(float(other) * self._scale_of(obj), 1)
+            if (side == "below" and value >= limit) or (side == "above" and value <= limit):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=f"write_must_be_{side}",
+                    translation_placeholders={"limit": f"{limit:g}"},
+                )
+        if value == self._attr_native_value:
+            return
+        await self.hub.async_write(description.objects[0], float(value) / description.scale)
+
+    @staticmethod
+    def _scale_of(obj: str) -> float:
+        return next(d.scale for d in NUMBERS if d.objects[0] == obj)
