@@ -14,11 +14,47 @@ from typing import Any
 
 from rctclient.exceptions import FrameCRCMismatch, FrameLengthExceeded, InvalidCommand, RctClientException
 from rctclient.frame import ReceiveFrame, make_frame
-from rctclient.registry import REGISTRY
-from rctclient.types import Command
+from rctclient.registry import REGISTRY, ObjectInfo
+from rctclient.types import Command, DataType, ObjectGroup
 from rctclient.utils import decode_value, encode_value
 
 _LOGGER = logging.getLogger(__name__)
+
+# Objects the RCT Power app uses that neither rctclient nor the protocol specification know. Their meaning
+# was found by recording the app's traffic and changing the setting in the app, not taken from documentation.
+# The names are made up: the prefix "rct_stream." marks them as not official.
+MAX_LOAD_DISCHARGE_POWER = "rct_stream.max_load_discharge_power"
+EXTRA_OBJECTS: dict[str, ObjectInfo] = {
+    info.name: info
+    for info in (
+        # "Max. ins Last Batterie Entladeleistung [W]" in the app: caps the battery power covering the house load
+        ObjectInfo(
+            ObjectGroup.POWER_MNG,
+            0x9AF45866,
+            0,
+            MAX_LOAD_DISCHARGE_POWER,
+            DataType.FLOAT,
+            description="Max. battery discharge power to the house load",
+            unit="W",
+        ),
+    )
+}
+_EXTRA_BY_ID: dict[int, ObjectInfo] = {info.object_id: info for info in EXTRA_OBJECTS.values()}
+
+
+def object_info(name: str) -> ObjectInfo:
+    """Registry entry for a name (rctclient or EXTRA_OBJECTS), raises KeyError for unknown names."""
+    if (info := EXTRA_OBJECTS.get(name)) is not None:
+        return info
+    return REGISTRY.get_by_name(name)
+
+
+def object_info_by_id(oid: int) -> ObjectInfo:
+    """Registry entry for an object id (rctclient or EXTRA_OBJECTS), raises KeyError for unknown ids."""
+    if (info := _EXTRA_BY_ID.get(oid)) is not None:
+        return info
+    return REGISTRY.get_by_id(oid)
+
 
 # A frame that stays incomplete over this many reads is dropped (garbage length field).
 MAX_INCOMPLETE_FEEDS = 100
@@ -127,7 +163,7 @@ class StreamParser:
             # requests of other clients (READ, WRITE, READ_PERIODICALLY) carry no reading
             return None
         try:
-            info = REGISTRY.get_by_id(frame.id)
+            info = object_info_by_id(frame.id)
             value = decode_value(info.response_data_type, frame.data)
         except (RctClientException, KeyError, struct.error, ValueError) as ex:
             if frame.id not in self.stats.unknown_ids:
@@ -140,7 +176,7 @@ class StreamParser:
 
 def object_id(name: str) -> int:
     """Object id for a registry name, raises KeyError for unknown names."""
-    return REGISTRY.get_by_name(name).object_id
+    return object_info(name).object_id
 
 
 def read_frame(name: str) -> bytes:
@@ -160,6 +196,7 @@ WRITABLE_OBJECTS: frozenset[str] = frozenset(
         "power_mng.soc_charge_power",
         "power_mng.soc_strategy",
         "power_mng.soc_target_set",
+        MAX_LOAD_DISCHARGE_POWER,
     }
 )
 
@@ -168,7 +205,7 @@ def write_frame(name: str, value: Any) -> bytes:
     """WRITE request for one of the WRITABLE_OBJECTS, raises ValueError for any other object."""
     if name not in WRITABLE_OBJECTS:
         raise ValueError(f"{name} must not be written")
-    info = REGISTRY.get_by_name(name)
+    info = object_info(name)
     return make_frame(command=Command.WRITE, id=info.object_id, payload=encode_value(info.request_data_type, value))
 
 

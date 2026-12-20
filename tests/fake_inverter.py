@@ -8,19 +8,20 @@ from typing import Any
 
 from rctclient.exceptions import RctClientException
 from rctclient.frame import ReceiveFrame, make_frame
-from rctclient.registry import REGISTRY
 from rctclient.types import Command
 from rctclient.utils import decode_value, encode_value
+
+from custom_components.rct_stream.protocol import object_info, object_info_by_id
 
 
 def response(name: str, value: Any) -> bytes:
     """A RESPONSE frame as the inverter would send it."""
-    info = REGISTRY.get_by_name(name)
+    info = object_info(name)
     return make_frame(Command.RESPONSE, info.object_id, encode_value(info.response_data_type, value))
 
 
 def request(command: Command, name: str) -> bytes:
-    return make_frame(command, REGISTRY.get_by_name(name).object_id)
+    return make_frame(command, object_info(name).object_id)
 
 
 class FakeInverter:
@@ -75,7 +76,7 @@ class FakeInverter:
                         continue
                     data = data[consumed:]
                     if frame.complete():
-                        info = REGISTRY.get_by_id(frame.id)
+                        info = object_info_by_id(frame.id)
                         name = info.name
                         self.requests.append((frame.command, name))
                         if frame.command == Command.WRITE:

@@ -318,6 +318,9 @@
       },
       "battery_maintenance_charge_power": {
         "name": "Battery maintenance charge power"
+      },
+      "battery_max_discharge_power": {
+        "name": "Battery maximum discharge power to the house"
       }
     },
     "select": {
@@ -356,7 +359,7 @@
           "allow_write": "Allow write access"
         },
         "data_description": {
-          "allow_write": "Offers entities that change a few battery settings (state of charge limits, maintenance charge, strategy). Changes stay in the inverter's RAM only: after a restart of the inverter its stored settings apply again. The RCT Power app may overwrite them."
+          "allow_write": "Offers entities that change a few battery settings (state of charge limits, maintenance charge, strategy, maximum discharge power). Changes stay in the inverter's RAM only: after a restart of the inverter its stored settings apply again. The RCT Power app may overwrite them."
         }
       }
     }

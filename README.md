@@ -53,8 +53,10 @@ values of enabled entities are requested.
 The integration only reads, unless you turn on **Allow write access** in the options of the
 integration. Then it adds a few battery settings as number and select entities: minimum and maximum
 state of charge, minimum state of charge in island mode, maintenance charge threshold and power, state
-of charge strategy and the target for the strategy "constant". Use cases: keep the battery for the
-evening, or stop the inverter from charging the battery to full in the morning.
+of charge strategy, the target for the strategy "constant", and the maximum discharge power into the
+house load ("Max. ins Last Batterie Entladeleistung" in the RCT Power app). Use cases: keep the battery
+for the evening, stop the inverter from charging the battery to full in the morning, or let load peaks
+come from the grid instead of emptying the battery within minutes.
 
 - Values are written to the inverter's RAM only, never to its flash. After a restart of the inverter
   its stored settings (those of the RCT Power app) apply again; the RCT Power app may also overwrite
