@@ -141,16 +141,22 @@ class RctClient:
         # A new connection is a fresh chance: requests lost while the old one hung must not slow it down.
         self.unanswered.clear()
         poll_task: asyncio.Task | None = None
+        poll_error: BaseException | None = None
         try:
             writer.write(b"".join(read_frame(name) for name in (*INFO_OBJECTS, *PLANT_OBJECTS)))
             await writer.drain()
             self._last_sent = time.monotonic()
             poll_task = asyncio.create_task(self._poll(writer), name="rct_stream poll")
+            # Without its requests the connection would only live on the traffic of other clients: when the
+            # poll task fails, closing the connection ends the read loop below, and its error is raised there.
+            poll_task.add_done_callback(
+                lambda task: None if task.cancelled() or not task.exception() else writer.close()
+            )
             while True:
                 async with asyncio.timeout(self._read_timeout):
                     data = await reader.read(4096)
                 if not data:
-                    return
+                    break
                 if not self.connected:
                     self._writer = writer
                     self._set_connected(True)
@@ -164,8 +170,13 @@ class RctClient:
                 # not suppress(CancelledError) around "await poll_task": that would also swallow a cancel
                 # of run() itself, which then reconnected forever (e.g. after an unload or reload)
                 await asyncio.wait([poll_task])
+                if not poll_task.cancelled():
+                    poll_error = poll_task.exception()
             with contextlib.suppress(OSError):
                 await writer.wait_closed()
+        # only reached when the connection ended without an error of its own, which then comes first
+        if poll_error is not None:
+            raise poll_error
 
     async def write(self, name: str, value: Any) -> None:
         """Write one of the volatile settings in ``protocol.WRITABLE_OBJECTS`` and read it back at once.
