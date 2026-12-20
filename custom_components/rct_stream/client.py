@@ -7,6 +7,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable, Mapping
+from typing import Any
 
 from .const import (
     CHECK_INTERVAL,
@@ -22,7 +23,7 @@ from .const import (
     READ_TIMEOUT,
     RECONNECT_DELAY,
 )
-from .protocol import StreamParser, Value, read_frame
+from .protocol import StreamParser, Value, read_frame, write_frame
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ class RctClient:
         self._keepalive_interval = keepalive_interval
         self._initial_wait = initial_wait
         self._last_sent = 0.0  # time.monotonic() of the last write on the current connection
+        self._writer: asyncio.StreamWriter | None = None  # while data arrives on the current connection
 
     async def run(self) -> None:
         """Connect and read forever, until cancelled."""
@@ -150,9 +152,11 @@ class RctClient:
                 if not data:
                     return
                 if not self.connected:
+                    self._writer = writer
                     self._set_connected(True)
                 self._handle(data)
         finally:
+            self._writer = None
             if poll_task:
                 poll_task.cancel()
             writer.close()
@@ -162,6 +166,22 @@ class RctClient:
                 await asyncio.wait([poll_task])
             with contextlib.suppress(OSError):
                 await writer.wait_closed()
+
+    async def write(self, name: str, value: Any) -> None:
+        """Write one of the volatile settings in ``protocol.WRITABLE_OBJECTS`` and read it back at once.
+
+        The new value reaches the entities through the stream like any other value. Raises
+        ``ConnectionError`` while there is no working connection, ``ValueError`` for any other object.
+        """
+        frame = write_frame(name, value)
+        writer = self._writer
+        if writer is None or not self.connected:
+            raise ConnectionError("not connected to the inverter")
+        _LOGGER.info("Writing %s = %r", name, value)
+        writer.write(frame + read_frame(name))
+        await writer.drain()
+        self._last_sent = time.monotonic()
+        self.requests_sent += 2
 
     def _handle(self, data: bytes) -> None:
         values = self.parser.feed(data)

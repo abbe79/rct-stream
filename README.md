@@ -48,6 +48,22 @@ fault bits, and the values an energy manager such as evcc sets (power reduction,
 power). Enable them in the UI: the integration reloads and from then on requests those values too. Only
 values of enabled entities are requested.
 
+### Write access (optional, off by default)
+
+The integration only reads, unless you turn on **Allow write access** in the options of the
+integration. Then it adds a few battery settings as number and select entities: minimum and maximum
+state of charge, minimum state of charge in island mode, maintenance charge threshold and power, state
+of charge strategy and the target for the strategy "constant". Use cases: keep the battery for the
+evening, or stop the inverter from charging the battery to full in the morning.
+
+- Values are written to the inverter's RAM only, never to its flash. After a restart of the inverter
+  its stored settings (those of the RCT Power app) apply again; the RCT Power app may also overwrite
+  a value at any time.
+- Obvious mistakes are refused: the minimum must stay below the maximum and above the maintenance
+  charge threshold. The strategy "external" cannot be chosen, the integration does not control the
+  battery power.
+- Nothing is written while the inverter seems to be part of a plant with several inverters.
+
 ## Limits
 
 The inverter handles only a few simultaneous connections; with too many clients (including the

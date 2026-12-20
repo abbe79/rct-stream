@@ -8,6 +8,9 @@ MANUFACTURER: Final = "RCT Power"
 DEFAULT_PORT: Final = 8899
 DEFAULT_NAME: Final = "RCT Power"
 
+# Option: offer number and select entities that change a few volatile battery settings (off by default).
+CONF_ALLOW_WRITE: Final = "allow_write"
+
 CONNECT_TIMEOUT: Final = 10  # s
 # The setup listens this long after the first serial number, for the rest of the device info and to notice
 # serial numbers of further inverters in the stream.

@@ -376,3 +376,25 @@ async def test_a_cancel_while_a_connection_ends_stops_the_client(inverter):
         with contextlib.suppress(asyncio.CancelledError):
             await task
         await asyncio.sleep(0.3)  # the slow poll task ends on its own
+
+
+async def test_write_sends_write_then_read(inverter):
+    received = {}
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: received.update({v.name: v.value for v in values}),
+        reconnect_delay=0.05,
+        check_interval=0.05,
+    )
+    with pytest.raises(ConnectionError):
+        await client.write("power_mng.soc_min", 0.2)
+    async with running(client):
+        await wait_for(lambda: client.connected)
+        await client.write("power_mng.soc_min", 0.25)
+        await wait_for(lambda: "power_mng.soc_min" in received)
+    assert received["power_mng.soc_min"] == pytest.approx(0.25)
+    commands = [(cmd, name) for cmd, name in inverter.requests if name == "power_mng.soc_min"]
+    assert commands == [(Command.WRITE, "power_mng.soc_min"), (Command.READ, "power_mng.soc_min")]
+    with pytest.raises(ValueError):
+        await client.write("com_service", 5)

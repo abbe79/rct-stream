@@ -1,4 +1,4 @@
-"""A minimal fake inverter for tests: answers READ and READ_PERIODICALLY with the configured values."""
+"""A minimal fake inverter for tests: answers READ and READ_PERIODICALLY with the configured values, applies WRITE."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from rctclient.exceptions import RctClientException
 from rctclient.frame import ReceiveFrame, make_frame
 from rctclient.registry import REGISTRY
 from rctclient.types import Command
-from rctclient.utils import encode_value
+from rctclient.utils import decode_value, encode_value
 
 
 def response(name: str, value: Any) -> bytes:
@@ -75,8 +75,11 @@ class FakeInverter:
                         continue
                     data = data[consumed:]
                     if frame.complete():
-                        name = REGISTRY.get_by_id(frame.id).name
+                        info = REGISTRY.get_by_id(frame.id)
+                        name = info.name
                         self.requests.append((frame.command, name))
+                        if frame.command == Command.WRITE:
+                            self.values[name] = decode_value(info.request_data_type, frame.data)
                         if name in self.values:
                             writer.write(response(name, self.values[name]))
                             await writer.drain()

@@ -16,7 +16,7 @@ from rctclient.exceptions import FrameCRCMismatch, FrameLengthExceeded, InvalidC
 from rctclient.frame import ReceiveFrame, make_frame
 from rctclient.registry import REGISTRY
 from rctclient.types import Command
-from rctclient.utils import decode_value
+from rctclient.utils import decode_value, encode_value
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -146,6 +146,30 @@ def object_id(name: str) -> int:
 def read_frame(name: str) -> bytes:
     """READ request for one object."""
     return make_frame(command=Command.READ, id=object_id(name))
+
+
+# The only objects this integration may ever write. All of them are volatile settings: the inverter keeps
+# them in RAM and falls back to the values in its flash after a restart. The integration never writes
+# com_service (5 would store the RAM values in flash) or pas.period, and never anything else.
+WRITABLE_OBJECTS: frozenset[str] = frozenset(
+    {
+        "power_mng.soc_min",
+        "power_mng.soc_max",
+        "power_mng.soc_min_island",
+        "power_mng.soc_charge",
+        "power_mng.soc_charge_power",
+        "power_mng.soc_strategy",
+        "power_mng.soc_target_set",
+    }
+)
+
+
+def write_frame(name: str, value: Any) -> bytes:
+    """WRITE request for one of the WRITABLE_OBJECTS, raises ValueError for any other object."""
+    if name not in WRITABLE_OBJECTS:
+        raise ValueError(f"{name} must not be written")
+    info = REGISTRY.get_by_name(name)
+    return make_frame(command=Command.WRITE, id=info.object_id, payload=encode_value(info.request_data_type, value))
 
 
 def read_periodically_frame(name: str) -> bytes:

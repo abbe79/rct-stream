@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -87,6 +88,19 @@ class RctHub:
                 self._max_ages[name].remove(max_age)
 
         return unsubscribe
+
+    async def async_write(self, name: str, value: Any) -> None:
+        """Write a volatile setting (see ``protocol.WRITABLE_OBJECTS``); the read back value updates the entities.
+
+        Refused while responses of another inverter show up in the stream: the write may reach the
+        inverter that was asked, but the values the entities check it against may be someone else's.
+        """
+        if self.foreign_serials or self.plant_role:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_plant")
+        try:
+            await self.client.write(name, value)
+        except (ConnectionError, OSError) as ex:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_not_connected") from ex
 
     @callback
     def _handle_values(self, values: list[Value]) -> None:
