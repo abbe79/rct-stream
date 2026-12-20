@@ -398,3 +398,22 @@ async def test_write_sends_write_then_read(inverter):
     assert commands == [(Command.WRITE, "power_mng.soc_min"), (Command.READ, "power_mng.soc_min")]
     with pytest.raises(ValueError):
         await client.write("com_service", 5)
+
+
+async def test_an_error_in_the_poll_task_ends_the_connection_and_is_logged(inverter, caplog):
+    """A failed poll task must not leave the connection running without requests, nor vanish without a word."""
+    calls = []
+
+    def wanted():
+        calls.append(None)
+        if len(calls) == 1:
+            raise RuntimeError("bug in wanted")
+        return {}
+
+    client = RctClient(
+        "127.0.0.1", inverter.port, lambda values: None, wanted=wanted, reconnect_delay=0.05, check_interval=0.05
+    )
+    async with running(client):
+        await wait_for(lambda: inverter.connections >= 2 and client.connected)
+    assert "RuntimeError: bug in wanted" in caplog.text
+    assert any(record.levelname == "ERROR" for record in caplog.records)
