@@ -101,6 +101,22 @@ async def test_options_flow_enables_write_access(hass: HomeAssistant) -> None:
     assert entity_id(hass, "number", "battery_soc_min")
 
 
+async def test_options_flow_removes_the_entities_with_write_access(hass: HomeAssistant) -> None:
+    entry = make_entry(hass, True)
+    await setup(hass, entry)
+    assert entity_id(hass, "number", "battery_soc_min")
+    assert entity_id(hass, "select", "battery_soc_strategy")
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch("custom_components.rct_stream.client.RctClient.run", AsyncMock()):
+        await hass.config_entries.options.async_configure(result["flow_id"], {CONF_ALLOW_WRITE: False})
+        await hass.async_block_till_done()
+    assert entry.options[CONF_ALLOW_WRITE] is False
+    assert entity_id(hass, "number", "battery_soc_min") is None
+    assert entity_id(hass, "select", "battery_soc_strategy") is None
+    # the sensors stay
+    assert entity_id(hass, "sensor", "battery_soc")
+
+
 async def test_number_writes_the_raw_value(hass: HomeAssistant) -> None:
     hub = await setup(hass, make_entry(hass, True))
     feed(hub, **SETTINGS)
