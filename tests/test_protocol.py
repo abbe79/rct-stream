@@ -1,8 +1,10 @@
 """Stream parser tests (no Home Assistant needed)."""
 
-from rctclient.types import Command
+from rctclient.frame import make_frame
+from rctclient.types import Command, FrameType
+from rctclient.utils import encode_value
 
-from custom_components.rct_stream.protocol import StreamParser, dump_record, read_dump
+from custom_components.rct_stream.protocol import StreamParser, dump_record, object_info, read_dump
 
 from .fake_inverter import request, response
 
@@ -62,6 +64,17 @@ def test_requests_of_other_clients_are_ignored():
     values, parser = parse([stream])
     assert len(values) == len(SAMPLE_VALUES)
     assert parser.stats.frames == len(SAMPLE_VALUES) + 2
+
+
+def test_plant_responses_are_ignored():
+    """An answer to a PLANT_READ may come from another inverter of the plant: its value is not taken."""
+    info = object_info("battery.soc")
+    payload = encode_value(info.response_data_type, 0.9)
+    plant = make_frame(Command.PLANT_RESPONSE, info.object_id, payload, address=0x12345678, frame_type=FrameType.PLANT)
+    values, parser = parse([plant + SAMPLE])
+    assert len(values) == len(SAMPLE_VALUES)
+    assert {v.name: v.value for v in values}["battery.soc"] == 0.5
+    assert parser.stats.plant_responses == 1
 
 
 def test_reset_drops_partial_frame():

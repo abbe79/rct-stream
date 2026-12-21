@@ -78,6 +78,7 @@ class ParserStats:
     values: int = 0
     skipped: int = 0
     last_skip_reason: str = ""
+    plant_responses: int = 0  # answers of plant requests, ignored (see StreamParser._decode)
     unknown_ids: set[int] = field(default_factory=set)
 
 
@@ -161,6 +162,11 @@ class StreamParser:
     def _decode(self, frame: ReceiveFrame) -> Value | None:
         if not Command.is_response(frame.command):
             # requests of other clients (READ, WRITE, READ_PERIODICALLY) carry no reading
+            return None
+        if Command.is_plant(frame.command):
+            # The answer to a PLANT_READ, e.g. of the RCT app asking a slave through the master: it may come
+            # from another inverter of the plant, and its value must not pass for one of the inverter asked.
+            self.stats.plant_responses += 1
             return None
         try:
             info = object_info_by_id(frame.id)
