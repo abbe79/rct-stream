@@ -372,7 +372,7 @@
       "message": "Keine Verbindung zum Wechselrichter, der Wert wurde nicht geschrieben."
     },
     "write_limit_unknown": {
-      "message": "Eine abhängige Einstellung wurde noch nicht vom Wechselrichter gelesen. Bitte gleich noch einmal versuchen."
+      "message": "Eine abhängige Einstellung konnte nicht vom Wechselrichter gelesen werden. Bitte gleich noch einmal versuchen."
     },
     "write_must_be_below": {
       "message": "Der Wert muss unter {limit} liegen."

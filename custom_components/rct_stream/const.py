@@ -17,6 +17,8 @@ CONNECT_TIMEOUT: Final = 10  # s
 PROBE_LISTEN: Final = 2  # s
 # The inverter sends something every few seconds; without data for this long the connection is dropped.
 READ_TIMEOUT: Final = 35  # s
+# how long a write waits for the fresh values of the settings it is checked against
+FRESH_READ_TIMEOUT: Final = 5  # s
 # Pause before reconnecting; do not hammer the inverter with connection attempts.
 RECONNECT_DELAY: Final = 10  # s
 MAX_RECONNECT_DELAY: Final = 60  # s

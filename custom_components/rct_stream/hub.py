@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import Callable
@@ -16,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .client import RctClient
-from .const import DOMAIN, MANUFACTURER
+from .const import DOMAIN, FRESH_READ_TIMEOUT, MANUFACTURER
 from .device import hardware_revision, model_from_serial
 from .protocol import Value
 
@@ -55,6 +56,7 @@ class RctHub:
         self._plant_values: dict[str, int] = {}  # last values of the PLANT_OBJECTS
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
         self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
+        self._fresh: dict[str, list[asyncio.Future[Any]]] = defaultdict(list)  # name -> waiting for its next value
         self.client = RctClient(
             entry.data[CONF_HOST],
             entry.data[CONF_PORT],
@@ -89,14 +91,46 @@ class RctHub:
 
         return unsubscribe
 
+    async def async_read_fresh(self, names: tuple[str, ...]) -> dict[str, Any]:
+        """Read ``names`` now and return their new values, e.g. the settings a write is checked against.
+
+        ``last_values`` is no help there: a value is only kept fresh while an enabled entity subscribes to it,
+        and even then it may be minutes old. Refused like a write in a plant, where the answer may come from
+        another inverter.
+        """
+        self._check_write_allowed()
+        loop = asyncio.get_running_loop()
+        futures = {name: loop.create_future() for name in names}
+        for name, future in futures.items():
+            self._fresh[name].append(future)
+        try:
+            try:
+                await self.client.read(names)
+            except (ConnectionError, OSError) as ex:
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_not_connected") from ex
+            try:
+                async with asyncio.timeout(FRESH_READ_TIMEOUT):
+                    return {name: await future for name, future in futures.items()}
+            except TimeoutError as ex:
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_limit_unknown") from ex
+        finally:
+            for name, future in futures.items():
+                if future in self._fresh[name]:
+                    self._fresh[name].remove(future)
+                if not self._fresh[name]:
+                    del self._fresh[name]
+
+    def _check_write_allowed(self) -> None:
+        if self.foreign_serials or self.plant_role:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_plant")
+
     async def async_write(self, name: str, value: Any) -> None:
         """Write a volatile setting (see ``protocol.WRITABLE_OBJECTS``); the read back value updates the entities.
 
         Refused while responses of another inverter show up in the stream: the write may reach the
         inverter that was asked, but the values the entities check it against may be someone else's.
         """
-        if self.foreign_serials or self.plant_role:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_plant")
+        self._check_write_allowed()
         try:
             await self.client.write(name, value)
         except (ConnectionError, OSError) as ex:
@@ -108,6 +142,9 @@ class RctHub:
             if value.name == "inverter_sn" and self._is_foreign(str(value.value)):
                 continue
             self.last_values[value.name] = value.value
+            for future in self._fresh.pop(value.name, ()):
+                if not future.done():
+                    future.set_result(value.value)
             if value.name == "svnversion":
                 self._update_firmware(str(value.value))
             elif value.name in ("wifi.sockb_protocol", "net.n_descendants"):

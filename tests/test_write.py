@@ -1,6 +1,7 @@
 """Write access: option, number and select entities, limits, and what must never be written."""
 
 import asyncio
+import contextlib
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -26,6 +27,7 @@ from custom_components.rct_stream.protocol import (
 
 SERIAL = "TEST000000000"
 WRITE = "custom_components.rct_stream.client.RctClient.write"
+READ = "custom_components.rct_stream.client.RctClient.read"
 
 
 def make_entry(hass: HomeAssistant, allow_write: bool) -> MockConfigEntry:
@@ -56,6 +58,19 @@ def entity_id(hass: HomeAssistant, domain: str, key: str) -> str | None:
 
 def feed(hub, **values) -> None:
     hub._handle_values([Value(object_info(name).object_id, name, value) for name, value in values.items()])
+
+
+@contextlib.contextmanager
+def answering(hub, values: dict):
+    """The inverter answers a fresh read with ``values`` (objects missing there stay unanswered)."""
+    read_names: list[str] = []
+
+    async def read(self, names):
+        read_names.extend(names)
+        feed(hub, **{name: values[name] for name in names if name in values})
+
+    with patch(READ, read):
+        yield read_names
 
 
 SETTINGS = {
@@ -107,7 +122,7 @@ async def test_number_writes_the_raw_value(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     soc_min = entity_id(hass, "number", "battery_soc_min")
     assert hass.states.get(soc_min).state == "20.0"
-    with patch(WRITE, AsyncMock()) as write:
+    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 30}, blocking=True)
         write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
         # unchanged values are not written
@@ -149,7 +164,7 @@ async def test_number_limits(hass: HomeAssistant, key: str, value: float) -> Non
     hub = await setup(hass, make_entry(hass, True))
     feed(hub, **SETTINGS)
     await hass.async_block_till_done()
-    with patch(WRITE, AsyncMock()) as write, pytest.raises(ServiceValidationError):
+    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write, pytest.raises(ServiceValidationError):
         await hass.services.async_call(
             "number", "set_value", {"entity_id": entity_id(hass, "number", key), "value": value}, blocking=True
         )
@@ -158,16 +173,53 @@ async def test_number_limits(hass: HomeAssistant, key: str, value: float) -> Non
 
 async def test_number_refuses_while_a_limit_is_unknown(hass: HomeAssistant) -> None:
     hub = await setup(hass, make_entry(hass, True))
-    feed(hub, **{"power_mng.soc_min": 0.2})
+    feed(hub, **SETTINGS)
     await hass.async_block_till_done()
-    with patch(WRITE, AsyncMock()) as write, pytest.raises(ServiceValidationError):
+    # soc_max and soc_charge are known from before, but the inverter does not answer the fresh read of soc_max
+    with (
+        answering(hub, {"power_mng.soc_charge": 0.05}),
+        patch("custom_components.rct_stream.hub.FRESH_READ_TIMEOUT", 0.05),
+        patch(WRITE, AsyncMock()) as write,
+        pytest.raises(HomeAssistantError) as err,
+    ):
         await hass.services.async_call(
             "number",
             "set_value",
             {"entity_id": entity_id(hass, "number", "battery_soc_min"), "value": 25},
             blocking=True,
         )
+    assert err.value.translation_key == "write_limit_unknown"
     write.assert_not_awaited()
+
+
+async def test_number_limits_are_read_fresh(hass: HomeAssistant) -> None:
+    """The limits are read at the time of the write, not taken from values that may be old or never came."""
+    hub = await setup(hass, make_entry(hass, True))
+    # meanwhile soc_max was lowered to 50 % in the app; the stale 97 % in last_values must not count
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    soc_min = entity_id(hass, "number", "battery_soc_min")
+    with (
+        answering(hub, {**SETTINGS, "power_mng.soc_max": 0.5}) as read_names,
+        patch(WRITE, AsyncMock()) as write,
+        pytest.raises(ServiceValidationError),
+    ):
+        await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 60}, blocking=True)
+    assert read_names == ["power_mng.soc_max", "power_mng.soc_charge"]
+    write.assert_not_awaited()
+    assert hub._fresh == {}
+
+
+async def test_number_limits_without_earlier_values(hass: HomeAssistant) -> None:
+    """A limit object nobody subscribes to (e.g. its entity is disabled) is read for the write all the same."""
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **{"power_mng.soc_min": 0.2})
+    await hass.async_block_till_done()
+    assert "power_mng.soc_max" not in hub.last_values
+    soc_min = entity_id(hass, "number", "battery_soc_min")
+    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
+        await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 30}, blocking=True)
+    write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
 
 
 async def test_select_strategy(hass: HomeAssistant) -> None:

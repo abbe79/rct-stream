@@ -194,6 +194,19 @@ class RctClient:
         self._last_sent = time.monotonic()
         self.requests_sent += 2
 
+    async def read(self, names: tuple[str, ...]) -> None:
+        """Read ``names`` once, now; the values arrive through the stream like any other value.
+
+        Raises ``ConnectionError`` while there is no working connection.
+        """
+        writer = self._writer
+        if writer is None or not self.connected:
+            raise ConnectionError("not connected to the inverter")
+        writer.write(b"".join(read_frame(name) for name in names))
+        await writer.drain()
+        self._last_sent = time.monotonic()
+        self.requests_sent += len(names)
+
     def _handle(self, data: bytes) -> None:
         values = self.parser.feed(data)
         if not values:
