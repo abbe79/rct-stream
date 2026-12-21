@@ -380,6 +380,12 @@
     "write_must_be_above": {
       "message": "Der Wert muss über {limit} liegen."
     },
+    "write_must_be_at_most": {
+      "message": "Der Wert darf nicht über {limit} liegen."
+    },
+    "write_must_be_at_least": {
+      "message": "Der Wert darf nicht unter {limit} liegen."
+    },
     "write_strategy_not_selectable": {
       "message": "Die Strategie „{option}“ kann hier nicht gewählt werden."
     }

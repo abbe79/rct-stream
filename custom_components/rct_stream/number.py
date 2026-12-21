@@ -34,7 +34,7 @@ class RctNumberEntityDescription(NumberEntityDescription):
     fast: bool = False
     rare: bool = True  # settings change rarely; a write reads its object back at once
     expires: bool = True
-    # (object, "below" or "above"): the new value must stay below or above that object's current value
+    # (object, side): the new value must stay "below", "above", "at_most" or "at_least" that object's current value
     limits: tuple[tuple[str, str], ...] = ()
 
 
@@ -60,10 +60,17 @@ NUMBERS: tuple[RctNumberEntityDescription, ...] = (
     # the battery is not discharged below soc_min (in grid mode); below soc_charge it is charged from the grid
     _soc("battery_soc_min", SOC_MIN, 5, 95, limits=((SOC_MAX, "below"), (SOC_CHARGE, "above"))),
     _soc("battery_soc_max", SOC_MAX, 50, 100, limits=((SOC_MIN, "above"),)),
-    _soc("battery_soc_min_island", "power_mng.soc_min_island", 5, 100),
+    # in island mode the battery is discharged down to soc_min_island: it must leave room below the maximum
+    _soc("battery_soc_min_island", "power_mng.soc_min_island", 5, 100, limits=((SOC_MAX, "below"),)),
     _soc("battery_maintenance_charge_soc", SOC_CHARGE, 0, 50, limits=((SOC_MIN, "below"),)),
     # the fixed target with the strategy "constant"
-    _soc("battery_soc_target_setpoint", "power_mng.soc_target_set", 5, 100),
+    _soc(
+        "battery_soc_target_setpoint",
+        "power_mng.soc_target_set",
+        5,
+        100,
+        limits=((SOC_MIN, "at_least"), (SOC_MAX, "at_most")),
+    ),
     RctNumberEntityDescription(
         key="battery_maintenance_charge_power",
         translation_key="battery_maintenance_charge_power",
@@ -126,7 +133,7 @@ class RctNumber(RctEntity, NumberEntity):
         )
         for obj, side in description.limits:
             limit = round(float(current[obj]) * self._scale_of(obj), 1)
-            if (side == "below" and value >= limit) or (side == "above" and value <= limit):
+            if not _within(value, side, limit):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key=f"write_must_be_{side}",
@@ -139,3 +146,16 @@ class RctNumber(RctEntity, NumberEntity):
     @staticmethod
     def _scale_of(obj: str) -> float:
         return next(d.scale for d in NUMBERS if d.objects[0] == obj)
+
+
+def _within(value: float, side: str, limit: float) -> bool:
+    match side:
+        case "below":
+            return value < limit
+        case "above":
+            return value > limit
+        case "at_most":
+            return value <= limit
+        case "at_least":
+            return value >= limit
+    raise ValueError(f"unknown limit side {side}")
