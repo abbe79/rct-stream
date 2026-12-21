@@ -78,6 +78,8 @@ SETTINGS = {
     "power_mng.soc_max": 0.97,
     "power_mng.soc_charge": 0.05,
     "power_mng.soc_strategy": 4,
+    "power_mng.soc_min_island": 0.1,
+    "power_mng.soc_target_set": 0.5,
 }
 
 
@@ -158,6 +160,9 @@ def test_extra_object_is_decoded_and_written_by_its_id() -> None:
         ("battery_soc_min", 5),  # not above the maintenance charge threshold
         ("battery_soc_max", 20),  # not above the minimum
         ("battery_maintenance_charge_soc", 20),  # not below the minimum
+        ("battery_soc_min_island", 97),  # not below the maximum
+        ("battery_soc_target_setpoint", 15),  # not below the minimum
+        ("battery_soc_target_setpoint", 98),  # not above the maximum
     ],
 )
 async def test_number_limits(hass: HomeAssistant, key: str, value: float) -> None:
@@ -268,3 +273,15 @@ async def test_not_connected(hass: HomeAssistant) -> None:
             blocking=True,
         )
     assert err.value.translation_key == "write_not_connected"
+
+
+@pytest.mark.parametrize(("key", "value"), [("battery_soc_target_setpoint", 20), ("battery_soc_target_setpoint", 97)])
+async def test_target_may_equal_its_limits(hass: HomeAssistant, key: str, value: float) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id(hass, "number", key), "value": value}, blocking=True
+        )
+    write.assert_awaited_once_with("power_mng.soc_target_set", pytest.approx(value / 100))
