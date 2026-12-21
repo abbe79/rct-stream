@@ -372,7 +372,7 @@
       "message": "Not connected to the inverter, the value was not written."
     },
     "write_limit_unknown": {
-      "message": "A related setting has not been read from the inverter yet. Try again in a moment."
+      "message": "A related setting could not be read from the inverter. Try again in a moment."
     },
     "write_must_be_below": {
       "message": "The value must be below {limit}."

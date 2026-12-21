@@ -417,3 +417,13 @@ async def test_an_error_in_the_poll_task_ends_the_connection_and_is_logged(inver
         await wait_for(lambda: inverter.connections >= 2 and client.connected)
     assert "RuntimeError: bug in wanted" in caplog.text
     assert any(record.levelname == "ERROR" for record in caplog.records)
+
+
+async def test_read_now(inverter):
+    client = RctClient("127.0.0.1", inverter.port, lambda values: None, reconnect_delay=0.05, check_interval=10.0)
+    with pytest.raises(ConnectionError):
+        await client.read(("battery.soc",))
+    async with running(client):
+        await wait_for(lambda: client.connected)
+        await client.read(("battery.soc",))
+        await wait_for(lambda: "battery.soc" in inverter.requested(Command.READ), timeout=1.0)

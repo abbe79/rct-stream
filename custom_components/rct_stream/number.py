@@ -120,11 +120,12 @@ class RctNumber(RctEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         description = self.entity_description
+        # the settings this one is checked against, read fresh: they may have been changed in the app meanwhile
+        current = (
+            await self.hub.async_read_fresh(tuple(obj for obj, _ in description.limits)) if description.limits else {}
+        )
         for obj, side in description.limits:
-            other = self.hub.last_values.get(obj)
-            if other is None:
-                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="write_limit_unknown")
-            limit = round(float(other) * self._scale_of(obj), 1)
+            limit = round(float(current[obj]) * self._scale_of(obj), 1)
             if (side == "below" and value >= limit) or (side == "above" and value <= limit):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
