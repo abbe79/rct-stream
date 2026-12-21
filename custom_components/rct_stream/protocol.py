@@ -129,8 +129,12 @@ class StreamParser:
             # A frame split across two reads is normal, but not across a hundred.
             self._incomplete_feeds += 1
             if self._incomplete_feeds > MAX_INCOMPLETE_FEEDS:
+                # e.g. a stray start token taken for a frame with a huge length: the bytes it swallowed may
+                # hold complete frames, so they are parsed again from after that start token (like _resync)
                 self._skip("frame incomplete after many reads")
+                swallowed = bytes(self._pending)
                 self.reset()
+                values += self.feed(swallowed[swallowed.find(START_TOKEN) + 1 :])
         else:
             # only bytes before a start token so far, nothing worth keeping
             self._pending.clear()

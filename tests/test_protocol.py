@@ -57,6 +57,14 @@ def test_garbage_between_frames():
     assert len(values) == len(SAMPLE_VALUES)
 
 
+def test_stray_start_token_with_a_huge_length_costs_no_frames():
+    """A "+" taken for a long frame swallows the following frames until it gives up: they are parsed again."""
+    stream = b"+" + bytes([Command.LONG_RESPONSE]) + b"\x7f\xf0" + SAMPLE * 6
+    values, parser = parse([stream[i : i + 7] for i in range(0, len(stream), 7)])
+    assert parser.stats.last_skip_reason == "frame incomplete after many reads"
+    assert len(values) == len(SAMPLE_VALUES) * 6
+
+
 def test_requests_of_other_clients_are_ignored():
     stream = request(Command.READ, "battery.soc") + request(Command.READ_PERIODICALLY, "battery.soc") + SAMPLE
     values, parser = parse([stream])
