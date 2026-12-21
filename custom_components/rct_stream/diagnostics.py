@@ -39,6 +39,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RctConf
             "values": stats.values,
             "skipped": stats.skipped,
             "last_skip_reason": stats.last_skip_reason,
+            "plant_responses": stats.plant_responses,
             "unknown_ids": [f"{oid:#010x}" for oid in sorted(stats.unknown_ids)],
         },
         "last_values": redact_values(hub.last_values),
