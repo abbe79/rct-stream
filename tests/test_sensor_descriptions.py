@@ -84,8 +84,8 @@ def test_conversion(key: str, raw: float, expected: float) -> None:
 
 
 def test_new_extras_are_disabled_by_default() -> None:
-    extras = [d for d in SENSORS if d.key.startswith(("grid_power_l", "battery_module_cycles_", "battery_cell_"))]
-    assert len(extras) == 14
+    extras = [d for d in SENSORS if d.key.startswith(("grid_power_l", "battery_module_", "battery_cell_"))]
+    assert len(extras) == 21
     assert not any(d.entity_registry_enabled_default for d in extras)
 
 

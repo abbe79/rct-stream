@@ -73,6 +73,7 @@ class RctSensorEntityDescription(SensorEntityDescription):
     throttle: bool = False  # write at most every THROTTLE_INTERVAL seconds
     expires: bool = True  # unavailable after UNAVAILABLE_AFTER without value
     monotonic: bool = False  # drop 0 and unconfirmed steps back (lifetime energy counters, see const)
+    module_cells: bool = False  # cells of a battery module: every cell as attribute (see RctModuleCellsSensor)
     status_flags: bool = False  # battery status word: names of the set bits as attribute (see battery.py)
 
 
@@ -430,6 +431,23 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     ),
     *(
         RctSensorEntityDescription(
+            key=f"battery_module_cell_spread_{index + 1}",
+            translation_key="battery_module_cell_spread",
+            rare=True,
+            translation_placeholders={"index": str(index + 1)},
+            objects=(f"battery.cells[{index}]",),
+            module_cells=True,
+            native_unit_of_measurement=UnitOfElectricPotential.MILLIVOLT,
+            device_class=SensorDeviceClass.VOLTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+        )
+        for index in range(7)
+    ),
+    *(
+        RctSensorEntityDescription(
             key=f"fault_bits_{index + 1}",
             translation_key="fault_bits",
             translation_placeholders={"index": str(index + 1)},
@@ -456,6 +474,8 @@ async def async_setup_entry(
 def _sensor(hub: RctHub, description: RctSensorEntityDescription) -> RctSensor:
     if description.monotonic:
         return RctCounterSensor(hub, description)
+    if description.module_cells:
+        return RctModuleCellsSensor(hub, description)
     if description.status_flags:
         return RctStatusWordSensor(hub, description)
     return RctSensor(hub, description)
@@ -554,6 +574,32 @@ class RctStatusWordSensor(RctSensor):
         if self._attr_native_value is None:
             return None
         return {"flags": battery_status_flags(self._attr_native_value)}
+
+
+class RctModuleCellsSensor(RctSensor):
+    """The cells of one battery module: highest minus lowest cell voltage, the single cells as attributes.
+
+    One answer holds all 24 cells of a module. A slot without a module stays unknown.
+    """
+
+    # they change with every reading: keep them out of the database, the state holds the history
+    _unrecorded_attributes = frozenset({"cell_voltages", "cell_temperatures"})
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        try:
+            voltages = [cell.voltage_mv for cell in value]
+            # one signed byte, which rctclient decodes as unsigned
+            temperatures = [(cell.temperature_c + 128) % 256 - 128 for cell in value]
+        except TypeError, AttributeError:
+            return False
+        if not voltages or min(voltages) <= 0:
+            return False  # an empty slot
+        attributes = {"cell_voltages": voltages, "cell_temperatures": temperatures}
+        if attributes == getattr(self, "_attr_extra_state_attributes", None):
+            return False
+        self._attr_native_value = max(voltages) - min(voltages)
+        self._attr_extra_state_attributes = attributes
+        return True
 
 
 class RctFaultsSensor(RctEntity, SensorEntity):
