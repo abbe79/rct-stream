@@ -237,7 +237,9 @@ class RctHub:
         elif mode == 0 and slaves == 0:
             role = None  # standalone
         else:
-            return  # not known yet
+            # an answer is still missing, or the network mode is not known (any more): no writes until it is
+            self.plant_known = False
+            return
         self.plant_known = True
         if self.plant_role == role:
             return
