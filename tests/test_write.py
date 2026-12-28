@@ -168,6 +168,24 @@ async def test_max_discharge_power(hass: HomeAssistant) -> None:
     write.assert_awaited_once_with(MAX_LOAD_DISCHARGE_POWER, 3000.0)
 
 
+async def test_nan_is_not_written(hass: HomeAssistant) -> None:
+    """A template that yields "nan" passes the minimum and maximum check of the number entity."""
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **{MAX_LOAD_DISCHARGE_POWER: 10000.0})
+    await hass.async_block_till_done()
+    power = entity_id(hass, "number", "battery_max_discharge_power")
+    with patch(WRITE, AsyncMock()) as write, pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call("number", "set_value", {"entity_id": power, "value": "nan"}, blocking=True)
+    assert err.value.translation_key == "write_not_finite"
+    write.assert_not_awaited()
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_no_frame_for_a_value_that_is_no_number(value: float) -> None:
+    with pytest.raises(ValueError):
+        write_frame(MAX_LOAD_DISCHARGE_POWER, value)
+
+
 def test_calibration_discharge_power_is_decoded_by_its_id() -> None:
     payload = encode_value(object_info(CALIBRATION_DISCHARGE_POWER).response_data_type, 4000.0)
     assert payload.hex() == "457a0000"  # as read from a real inverter

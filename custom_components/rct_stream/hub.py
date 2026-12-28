@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC
@@ -12,7 +13,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -158,6 +159,8 @@ class RctHub:
         inverter that was asked, but the values the entities check it against may be someone else's.
         Also refused while it is unknown whether the inverter is part of a plant.
         """
+        if not math.isfinite(value):  # NaN passes the minimum and maximum check of the number entity
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="write_not_finite")
         await self._async_ensure_write_allowed()
         try:
             await self.client.write(name, value)

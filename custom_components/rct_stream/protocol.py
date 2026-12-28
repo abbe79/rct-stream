@@ -7,6 +7,7 @@ loads it directly from its file.
 from __future__ import annotations
 
 import logging
+import math
 import struct
 import time
 from dataclasses import dataclass, field
@@ -264,9 +265,11 @@ WRITABLE_OBJECTS: frozenset[str] = frozenset(
 
 
 def write_frame(name: str, value: Any) -> bytes:
-    """WRITE request for one of the WRITABLE_OBJECTS, raises ValueError for any other object."""
+    """WRITE request for one of the WRITABLE_OBJECTS, raises ValueError for any other object and for NaN."""
     if name not in WRITABLE_OBJECTS:
         raise ValueError(f"{name} must not be written")
+    if not math.isfinite(value):
+        raise ValueError(f"{value} must not be written to {name}")
     info = object_info(name)
     return make_frame(command=Command.WRITE, id=info.object_id, payload=encode_value(info.request_data_type, value))
 
