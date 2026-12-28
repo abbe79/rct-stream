@@ -91,6 +91,8 @@ class RctClient:
         self._initial_wait = initial_wait
         self._local_time = local_time  # local time as if it were UTC, the way the inverter keeps it
         self._last_sent = 0.0  # time.monotonic() of the last write on the current connection
+        # time.monotonic() of the last data received, or of the last request sent because nothing arrived
+        self._quiet_since = 0.0
         self._writer: asyncio.StreamWriter | None = None  # while data arrives on the current connection
 
     async def run(self) -> None:
@@ -152,7 +154,7 @@ class RctClient:
         try:
             writer.write(b"".join(read_frame(name) for name in (*INFO_OBJECTS, *PLANT_OBJECTS)))
             await writer.drain()
-            self._last_sent = time.monotonic()
+            self._last_sent = self._quiet_since = time.monotonic()
             poll_task = asyncio.create_task(self._poll(writer), name="rct_stream poll")
             # Without its requests the connection would only live on the traffic of other clients: when the
             # poll task fails, closing the connection ends the read loop below, and its error is raised there.
@@ -164,6 +166,7 @@ class RctClient:
                     data = await reader.read(4096)
                 if not data:
                     break
+                self._quiet_since = time.monotonic()
                 if not self.connected:
                     self._writer = writer
                     self._set_connected(True)
@@ -240,8 +243,14 @@ class RctClient:
             await asyncio.sleep(self._check_interval)
             now = time.monotonic()
             frames = self._due_requests(now)
-            if not frames and now - self._last_sent >= self._keepalive_interval:
-                frames = [read_frame(INFO_OBJECTS[0])]
+            # Nothing arrived for half the read timeout: no other client is active and nothing of our own was
+            # due, or it stays unanswered. Ask for something the inverter always answers, so that the read
+            # timeout only ends connections that are really dead.
+            quiet = now - self._quiet_since >= self._read_timeout / 2
+            if quiet:
+                self._quiet_since = now
+            if quiet or (not frames and now - self._last_sent >= self._keepalive_interval):
+                frames.append(read_frame(INFO_OBJECTS[0]))
                 self.requests_sent += 1
             if frames:
                 writer.write(b"".join(frames))

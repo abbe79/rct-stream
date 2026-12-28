@@ -133,6 +133,43 @@ async def test_keepalive_when_others_keep_values_fresh(inverter):
     assert inverter.connections == 1
 
 
+@pytest.mark.parametrize("wanted", [{"battery.soc": 0.6}, {"battery.soc": 0.6, "g_sync.u_l_rms[0]": 0.05}])
+async def test_a_quiet_line_is_not_taken_for_a_dead_one(inverter, wanted):
+    """Without other clients and fast sensors nothing arrives until the first request, after the read timeout.
+
+    Neither may requests that stay unanswered (the second case) keep the client from checking the line.
+    """
+    values = []
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        values.extend,
+        wanted=lambda: wanted,
+        reconnect_delay=0.05,
+        check_interval=0.02,
+        read_timeout=0.4,
+    )
+    async with running(client):
+        await wait_for(lambda: any(value.name == "battery.soc" for value in values))
+    assert inverter.connections == 1
+
+
+async def test_a_dead_line_is_still_dropped(inverter):
+    """The inverter accepts the connection and answers once, then nothing any more."""
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: None,
+        reconnect_delay=0.05,
+        check_interval=0.02,
+        read_timeout=0.3,
+    )
+    async with running(client):
+        await wait_for(lambda: client.connected)
+        inverter.values.clear()
+        await wait_for(lambda: inverter.connections >= 2)
+
+
 async def test_no_keepalive_while_polling(inverter):
     client = RctClient(
         "127.0.0.1",
