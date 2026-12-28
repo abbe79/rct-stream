@@ -368,6 +368,9 @@
     "write_plant": {
       "message": "Writing is disabled: responses of another inverter showed up on this connection."
     },
+    "write_plant_unknown": {
+      "message": "It is not known yet whether the inverter is part of a plant with several inverters, the value was not written. Try again in a moment."
+    },
     "write_not_connected": {
       "message": "Not connected to the inverter, the value was not written."
     },

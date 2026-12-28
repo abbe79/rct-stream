@@ -368,6 +368,9 @@
     "write_plant": {
       "message": "Schreiben ist gesperrt: Auf dieser Verbindung sind Antworten eines anderen Wechselrichters aufgetaucht."
     },
+    "write_plant_unknown": {
+      "message": "Es ist noch nicht bekannt, ob der Wechselrichter zu einer Anlage mit mehreren Wechselrichtern gehört. Der Wert wurde nicht geschrieben. Bitte gleich noch einmal versuchen."
+    },
     "write_not_connected": {
       "message": "Keine Verbindung zum Wechselrichter, der Wert wurde nicht geschrieben."
     },
