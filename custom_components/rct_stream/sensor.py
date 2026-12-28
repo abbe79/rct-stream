@@ -17,6 +17,8 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     PERCENTAGE,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
     EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
@@ -29,15 +31,17 @@ from homeassistant.const import (
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from . import RctConfigEntry
 from .battery import battery_status_flags
 from .const import FAULT_OBJECTS, STEP_BACK_CONFIRMATIONS, THROTTLE_INTERVAL
 from .device import OPERATING_STATES
 from .entity import RctEntity
-from .faults import FaultWords
+from .faults import FaultWords, fault_text
 from .hub import RctHub
-from .protocol import CALIBRATION_DISCHARGE_POWER
+from .protocol import CALIBRATION_DISCHARGE_POWER, EVENT_LOG, PARAMETER_CHANGED
 
 
 def to_tens(value: float) -> int:
@@ -459,6 +463,15 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
     ),
 )
 
+LAST_EVENT = RctSensorEntityDescription(
+    key="last_event",
+    translation_key="last_event",
+    rare=True,
+    objects=(EVENT_LOG,),
+    entity_category=EntityCategory.DIAGNOSTIC,
+    entity_registry_enabled_default=False,
+)
+
 FAULTS_SENSOR = RctSensorEntityDescription(key="faults", translation_key="faults", objects=FAULT_OBJECTS)
 
 
@@ -468,6 +481,7 @@ async def async_setup_entry(
     hub = entry.runtime_data
     entities: list[SensorEntity] = [_sensor(hub, description) for description in SENSORS]
     entities.append(RctFaultsSensor(hub))
+    entities.append(RctLastEventSensor(hub))
     async_add_entities(entities)
 
 
@@ -624,4 +638,57 @@ class RctFaultsSensor(RctEntity, SensorEntity):
             self._attr_native_value = faults[0][1]  # a set bit is a fault, whatever the other words say
         else:
             self._attr_native_value = "OK" if self._words.complete else None
+        return True
+
+
+def _log_time(timestamp: int) -> datetime:
+    """A time of the event log: local time stored as if it were UTC."""
+    return datetime.fromtimestamp(timestamp, UTC).replace(tzinfo=dt_util.get_default_time_zone())
+
+
+class RctLastEventSensor(RctEntity, RestoreEntity, SensorEntity):
+    """The latest event in the inverter's log: a fault or a reset.
+
+    Changed settings are left out: an energy manager such as evcc moves the minimum state of charge several
+    times a day, which would hide everything else. An answer holds the newest 115 entries, and they may all be
+    changed settings, so the last event is restored after a restart. An event without end is not necessarily
+    still active (a reset leaves it open): that is what the fault sensors are for.
+    """
+
+    def __init__(self, hub: RctHub) -> None:
+        super().__init__(hub, LAST_EVENT)
+        self._attr_extra_state_attributes = {}
+        self._newest: datetime | None = None
+
+    async def async_added_to_hass(self) -> None:
+        # before a value that already arrived is handed over in RctEntity.async_added_to_hass
+        if (state := await self.async_get_last_state()) is not None:
+            attributes = {key: state.attributes[key] for key in ("number", "start", "end") if key in state.attributes}
+            newest = dt_util.parse_datetime(str(attributes.get("end") or attributes.get("start")))
+            if newest is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                self._attr_native_value = state.state
+                self._attr_extra_state_attributes = attributes
+                self._newest = newest
+        await super().async_added_to_hass()
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        events = [entry for entry in value if entry.entry_type != PARAMETER_CHANGED]
+        if not events:
+            return False
+        # the first of several entries with the same time: the log starts with the newest
+        entry = max(events, key=lambda event: event.last_time)
+        newest = _log_time(entry.last_time)
+        if self._newest is not None and newest < self._newest:
+            return False  # another client, e.g. the RCT app, looked at an older part of the log
+        text = fault_text(entry.entry_type)
+        attributes = {
+            "number": entry.entry_type,
+            "start": _log_time(entry.timestamp).isoformat(),
+            "end": _log_time(entry.word2).isoformat() if entry.word2 else None,
+        }
+        self._newest = newest
+        if text == self._attr_native_value and attributes == self._attr_extra_state_attributes:
+            return False
+        self._attr_native_value = text
+        self._attr_extra_state_attributes = attributes
         return True

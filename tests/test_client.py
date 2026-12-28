@@ -9,6 +9,7 @@ import pytest
 from rctclient.types import Command
 
 from custom_components.rct_stream.client import MultipleInvertersError, RctClient, async_probe
+from custom_components.rct_stream.protocol import EVENT_LOG, LogEntry
 
 from .fake_inverter import FakeInverter, response
 
@@ -427,3 +428,22 @@ async def test_read_now(inverter):
         await wait_for(lambda: client.connected)
         await client.read(("battery.soc",))
         await wait_for(lambda: "battery.soc" in inverter.requested(Command.READ), timeout=1.0)
+
+
+async def test_event_log_is_queried_with_a_time(inverter):
+    inverter.event_log = [(118, 1000, 1010, 0, 0)]
+    received = {}
+    client = RctClient(
+        "127.0.0.1",
+        inverter.port,
+        lambda values: received.update({v.name: v.value for v in values}),
+        wanted=lambda: {EVENT_LOG: 0.1},
+        check_interval=0.05,
+        local_time=lambda: 5000.7,
+    )
+    async with running(client):
+        await wait_for(lambda: EVENT_LOG in received)
+    assert received[EVENT_LOG] == [LogEntry(118, 1000, 1010, 0, 0)]
+    assert set(inverter.event_log_queries) == {8600}  # an hour ahead
+    assert set(inverter.requested(Command.WRITE)) == {EVENT_LOG}
+    assert EVENT_LOG not in inverter.requested(Command.READ)

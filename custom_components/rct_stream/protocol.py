@@ -94,6 +94,43 @@ class ParserStats:
     unknown_ids: set[int] = field(default_factory=set)
 
 
+@dataclass(frozen=True, slots=True)
+class LogEntry:
+    """An entry of the inverter's event log, five raw 32 bit words.
+
+    ``entry_type`` is a fault number (see faults.py). A fault has an entry for its start (``word2`` is 0) and
+    one for its end (``word2`` is the end time), both with the start as ``timestamp``. A changed parameter
+    (``PARAMETER_CHANGED``) has a single entry: object id, old and new raw value. Times are local time stored
+    as if it were UTC, like ``flash_rtc.time_stamp``.
+    """
+
+    entry_type: int
+    timestamp: int
+    word2: int
+    word3: int
+    word4: int
+
+    @property
+    def last_time(self) -> int:
+        """When the entry was written: the end of a fault, or else its start."""
+        return self.timestamp if self.entry_type == PARAMETER_CHANGED else max(self.timestamp, self.word2)
+
+
+PARAMETER_CHANGED = 115
+_LOG_ENTRY = struct.Struct(">5I")
+
+
+def decode_event_log(data: bytes) -> list[LogEntry]:
+    """Entries of an answer to ``event_log_frame``: the time asked for, then 20 bytes per entry.
+
+    rctclient's decoder is not used: it keeps one entry per timestamp, so it loses the start or the end of a
+    fault, and it checks the length with ``assert``.
+    """
+    if len(data) < 4 or (len(data) - 4) % _LOG_ENTRY.size:
+        raise ValueError(f"event log of {len(data)} bytes")
+    return [LogEntry(*words) for words in _LOG_ENTRY.iter_unpack(data[4:])]
+
+
 class StreamParser:
     """Turns raw bytes from the inverter into decoded values.
 
@@ -186,7 +223,10 @@ class StreamParser:
             return None
         try:
             info = object_info_by_id(frame.id)
-            value = decode_value(info.response_data_type, frame.data)
+            if info.response_data_type == DataType.EVENT_TABLE:
+                value = decode_event_log(frame.data)
+            else:
+                value = decode_value(info.response_data_type, frame.data)
         except (RctClientException, KeyError, struct.error, ValueError) as ex:
             if frame.id not in self.stats.unknown_ids:
                 self.stats.unknown_ids.add(frame.id)
@@ -229,6 +269,19 @@ def write_frame(name: str, value: Any) -> bytes:
         raise ValueError(f"{name} must not be written")
     info = object_info(name)
     return make_frame(command=Command.WRITE, id=info.object_id, payload=encode_value(info.request_data_type, value))
+
+
+EVENT_LOG = "logger.error_log_time_stamp"
+
+
+def event_log_frame(until: int) -> bytes:
+    """Request for the newest entries of the event log up to ``until`` (local time as if it were UTC).
+
+    The protocol has no READ for it: the time is sent with a WRITE and the answer is the log. It is a query,
+    not a setting, and the only WRITE that is sent without the option "allow write access". The object is
+    fixed here and not in WRITABLE_OBJECTS, so ``write_frame`` refuses it.
+    """
+    return make_frame(command=Command.WRITE, id=object_id(EVENT_LOG), payload=encode_value(DataType.INT32, until))
 
 
 def read_periodically_frame(name: str) -> bytes:

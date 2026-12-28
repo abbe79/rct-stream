@@ -16,13 +16,15 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
+    mock_restore_cache,
     mock_restore_cache_with_extra_data,
 )
 from rctclient.frame import make_frame
 from rctclient.types import Command
 
 from custom_components.rct_stream.const import DOMAIN
-from custom_components.rct_stream.protocol import StreamParser, Value, object_info
+from custom_components.rct_stream.hub import local_timestamp
+from custom_components.rct_stream.protocol import EVENT_LOG, LogEntry, StreamParser, Value, object_info
 
 SERIAL = "0065B4020000"
 
@@ -525,3 +527,74 @@ async def test_battery_module_cells(hass: HomeAssistant, hub, entry) -> None:
     state = hass.states.get(entity_id)
     assert state.state == "15"
     assert state.attributes["cell_voltages"][0] == 3310
+
+
+SOC_MIN_CHANGE = LogEntry(115, 0x6AC00000, 0xCE266F0F, 0x3D8F5C29, 0x3F7851EC)
+CHARGE_POWER_CHANGE = LogEntry(115, 0x6B286227, 0x1D2994EA, 0x42C80000, 0x43480000)
+OVERVOLTAGE = LogEntry(100, 0x6A60F377, 0, 0x441F4D40, 0)
+OVERVOLTAGE_END = LogEntry(100, 0x6A60F377, 0x6A60F38D, 0x441F4D40, 0)
+
+
+async def test_last_event(hass: HomeAssistant, hub, entry) -> None:
+    assert EVENT_LOG not in hub.client._wanted()  # no query unless the sensor is enabled
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    entity_id = await enable(hass, entry, "sensor", "last_event")
+    hub = entry.runtime_data
+    assert hub.client._wanted()[EVENT_LOG] == 600
+
+    async def feed(*entries: LogEntry):
+        hub._handle_values([Value(0, EVENT_LOG, list(entries))])
+        await hass.async_block_till_done()
+        return hass.states.get(entity_id)
+
+    assert (await feed(SOC_MIN_CHANGE)).state == "unknown"
+
+    state = await feed(SOC_MIN_CHANGE, OVERVOLTAGE)
+    assert state.state == "Battery overvoltage"
+    assert state.attributes["end"] is None
+
+    state = await feed(SOC_MIN_CHANGE, OVERVOLTAGE_END, OVERVOLTAGE)
+    assert state.state == "Battery overvoltage"
+    assert state.attributes["number"] == 100
+    # the inverter stores local time, here summer time
+    assert state.attributes["start"] == "2026-07-22T16:44:39+02:00"
+    assert state.attributes["end"] == "2026-07-22T16:45:01+02:00"
+
+    # changed settings are no events, whichever they are
+    state = await feed(CHARGE_POWER_CHANGE, SOC_MIN_CHANGE, OVERVOLTAGE_END, OVERVOLTAGE)
+    assert state.state == "Battery overvoltage"
+
+    unknown = LogEntry(129, 0x6B300000, 0, 0, 0)
+    assert (await feed(unknown)).state == "Unknown fault 129"
+
+    # another client looks at an older part of the log
+    assert (await feed(OVERVOLTAGE_END, OVERVOLTAGE)).state == "Unknown fault 129"
+
+
+async def test_last_event_survives_a_restart(hass: HomeAssistant, entry) -> None:
+    # registered, and thus enabled, by an earlier run
+    entity_id = (
+        er.async_get(hass)
+        .async_get_or_create("sensor", DOMAIN, f"{SERIAL}_last_event", config_entry=entry, disabled_by=None)
+        .entity_id
+    )
+    old = {"number": 100, "start": "2026-07-22T16:44:39+02:00", "end": "2026-07-22T16:45:01+02:00"}
+    mock_restore_cache(hass, [State(entity_id, "Battery overvoltage", old)])
+
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    with patch("custom_components.rct_stream.client.RctClient.run", idle):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        entry.runtime_data._handle_values([Value(0, EVENT_LOG, [SOC_MIN_CHANGE])])
+        await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == "Battery overvoltage"
+    assert state.attributes["end"] == old["end"]
+
+
+async def test_local_timestamp(hass: HomeAssistant, freezer) -> None:
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to("2026-07-22T14:44:39+00:00")
+    assert local_timestamp() == 0x6A60F377

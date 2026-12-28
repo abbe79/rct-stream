@@ -165,6 +165,9 @@
       "faults": {
         "name": "Fault message"
       },
+      "last_event": {
+        "name": "Last event"
+      },
       "operating_state": {
         "name": "Operating state",
         "state": {

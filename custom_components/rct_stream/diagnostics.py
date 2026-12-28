@@ -10,9 +10,10 @@ from homeassistant.core import HomeAssistant
 from . import RctConfigEntry
 
 REDACTED = "**REDACTED**"
-# Serial numbers (inverter, BMS, battery modules), the device name and all network settings (IP addresses,
-# SSID, Wi-Fi password, servers). Any client may read them, so they can show up in the stream.
-_REDACT = re.compile(r"(^|\.)(\w*_sn)(\[\d+\])?$|^android_description$|^wifi\.|^net\.")
+# Serial numbers (inverter, BMS, battery modules), the device name, all network settings (IP addresses, SSID,
+# Wi-Fi password, servers) and the logs (the event log holds old and new values of changed settings). Any client
+# may read them, so they can show up in the stream.
+_REDACT = re.compile(r"(^|\.)(\w*_sn)(\[\d+\])?$|^android_description$|^wifi\.|^net\.|^logger\.")
 
 
 def redact_values(values: dict[str, Any]) -> dict[str, str]:

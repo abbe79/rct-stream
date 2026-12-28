@@ -17,6 +17,7 @@ def test_private_values_are_redacted() -> None:
         "wifi.connected_ap_ssid",
         "wifi.sockb_ip",
         "net.slave_data",
+        "logger.error_log_time_stamp",
     ]
     public = ["battery.soc", "svnversion", "svnversion_factory", "battery.stack_cycles[0]", "parameter_file"]
     result = redact_values(dict.fromkeys(private + public, "secret"))
