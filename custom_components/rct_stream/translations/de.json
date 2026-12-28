@@ -275,6 +275,9 @@
       "battery_calibration_charge_power": {
         "name": "Akku Kalibrierung Ladeleistung"
       },
+      "battery_calibration_discharge_power": {
+        "name": "Akku Kalibrierung Entladeleistung"
+      },
       "battery_status_bits": {
         "name": "Akku Status-Bits",
         "state_attributes": {

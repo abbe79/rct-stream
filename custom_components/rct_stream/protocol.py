@@ -20,10 +20,13 @@ from rctclient.utils import decode_value, encode_value
 
 _LOGGER = logging.getLogger(__name__)
 
-# Objects the RCT Power app uses that neither rctclient nor the protocol specification know. Their meaning
-# was found by recording the app's traffic and changing the setting in the app, not taken from documentation.
+# Objects the RCT Power app uses that neither rctclient nor the protocol specification know. Unless
+# noted otherwise, their meaning was found by recording the app's traffic and changing the setting in the app,
+# not taken from documentation.
 # The names are made up: the prefix "rct_stream." marks them as not official.
 MAX_LOAD_DISCHARGE_POWER = "rct_stream.max_load_discharge_power"
+# Counterpart of "power_mng.calib_charge_power". The id comes from github.com/mastertryce/rct-power-control.
+CALIBRATION_DISCHARGE_POWER = "rct_stream.calibration_discharge_power"
 EXTRA_OBJECTS: dict[str, ObjectInfo] = {
     info.name: info
     for info in (
@@ -35,6 +38,15 @@ EXTRA_OBJECTS: dict[str, ObjectInfo] = {
             MAX_LOAD_DISCHARGE_POWER,
             DataType.FLOAT,
             description="Max. battery discharge power to the house load",
+            unit="W",
+        ),
+        ObjectInfo(
+            ObjectGroup.POWER_MNG,
+            0xB53DA92D,
+            0,
+            CALIBRATION_DISCHARGE_POWER,
+            DataType.FLOAT,
+            description="Battery discharge power at calibration",
             unit="W",
         ),
     )

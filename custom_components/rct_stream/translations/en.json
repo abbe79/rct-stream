@@ -275,6 +275,9 @@
       "battery_calibration_charge_power": {
         "name": "Battery calibration charge power"
       },
+      "battery_calibration_discharge_power": {
+        "name": "Battery calibration discharge power"
+      },
       "battery_status_bits": {
         "name": "Battery status bits",
         "state_attributes": {
