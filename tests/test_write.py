@@ -143,10 +143,10 @@ async def test_number_writes_the_raw_value(hass: HomeAssistant) -> None:
     with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 30}, blocking=True)
         write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
-        # unchanged values are not written
+        # the shown value may be outdated (changed in the app meanwhile), so setting it again is written too
         write.reset_mock()
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 20}, blocking=True)
-        write.assert_not_awaited()
+        write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.2))
 
 
 async def test_max_discharge_power(hass: HomeAssistant) -> None:
@@ -254,6 +254,12 @@ async def test_select_strategy(hass: HomeAssistant) -> None:
             "select", "select_option", {"entity_id": select, "option": "constant"}, blocking=True
         )
         write.assert_awaited_once_with("power_mng.soc_strategy", 1)
+        # like a number: the shown option may be outdated
+        write.reset_mock()
+        await hass.services.async_call(
+            "select", "select_option", {"entity_id": select, "option": "internal"}, blocking=True
+        )
+        write.assert_awaited_once_with("power_mng.soc_strategy", 4)
         write.reset_mock()
         with pytest.raises(ServiceValidationError):
             await hass.services.async_call(

@@ -68,7 +68,6 @@ class RctSocStrategySelect(RctEntity, SelectEntity):
                 translation_key="write_strategy_not_selectable",
                 translation_placeholders={"option": option},
             )
-        if option == self._attr_current_option:
-            return
+        # also written if it equals the shown option: that one may be minutes old, and changed in the app meanwhile
         value = next(number for number, name in SOC_STRATEGIES.items() if name == option)
         await self.hub.async_write(self.entity_description.objects[0], value)
