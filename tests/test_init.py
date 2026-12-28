@@ -18,9 +18,11 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     mock_restore_cache_with_extra_data,
 )
+from rctclient.frame import make_frame
+from rctclient.types import Command
 
 from custom_components.rct_stream.const import DOMAIN
-from custom_components.rct_stream.protocol import Value
+from custom_components.rct_stream.protocol import StreamParser, Value, object_info
 
 SERIAL = "0065B4020000"
 
@@ -464,3 +466,50 @@ async def test_counter_checks_the_first_value_after_a_restart(
     hub._handle_values([Value(0, obj, restored + 10)])
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).state == str(restored + 10)
+
+
+async def enable(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: str) -> str:
+    """Enable a disabled entity, reload the entry and return the entity id."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{SERIAL}_{key}")
+    assert entity_id, key
+    registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    return entity_id
+
+
+def cells_response(module: int, cells: list[tuple[int, int]]) -> list[Value]:
+    """What the parser makes of the answer for a battery module, cells as (temperature byte, mV)."""
+    payload = b"".join(bytes([temperature]) + mv.to_bytes(2, "little") + b"\0" for temperature, mv in cells)
+    name = f"battery.cells[{module}]"
+    values = StreamParser().feed(make_frame(Command.RESPONSE, object_info(name).object_id, payload))
+    assert [value.name for value in values] == [name]
+    return values
+
+
+async def test_battery_module_cells(hass: HomeAssistant, hub, entry) -> None:
+    entity_id = await enable(hass, entry, "sensor", "battery_module_cell_spread_2")
+    hub = entry.runtime_data
+    assert hub.client._wanted()["battery.cells[1]"] == 600
+
+    hub._handle_values(cells_response(1, [(0, 0)] * 24))  # a slot without a module
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "unknown"
+
+    cells = [(21, 3300)] * 22 + [(255, 3291), (22, 3306)]  # 255 is -1 °C
+    hub._handle_values(cells_response(1, cells))
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == "15"
+    assert state.attributes["unit_of_measurement"] == "mV"
+    assert state.attributes["cell_voltages"] == [mv for _, mv in cells]
+    assert state.attributes["cell_temperatures"] == [21] * 22 + [-1, 22]
+
+    # same spread, another cell: the attributes are updated all the same
+    cells = [(21, 3310)] * 22 + [(21, 3301), (22, 3316)]
+    hub._handle_values(cells_response(1, cells))
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == "15"
+    assert state.attributes["cell_voltages"][0] == 3310

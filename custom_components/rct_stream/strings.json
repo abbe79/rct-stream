@@ -237,6 +237,9 @@
       "battery_module_cycles": {
         "name": "Battery module {index} cycles"
       },
+      "battery_module_cell_spread": {
+        "name": "Battery module {index} cell voltage spread"
+      },
       "battery_soc_target_low": {
         "name": "Battery lower state of charge target"
       },
