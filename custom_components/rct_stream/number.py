@@ -23,6 +23,8 @@ from .protocol import MAX_LOAD_DISCHARGE_POWER
 SOC_MIN = "power_mng.soc_min"
 SOC_MAX = "power_mng.soc_max"
 SOC_CHARGE = "power_mng.soc_charge"
+SOC_MIN_ISLAND = "power_mng.soc_min_island"
+SOC_TARGET = "power_mng.soc_target_set"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,17 +58,30 @@ def _soc(
     )
 
 
+# Every limit between two settings is listed at both of them, so that neither can be moved past the other.
 NUMBERS: tuple[RctNumberEntityDescription, ...] = (
     # the battery is not discharged below soc_min (in grid mode); below soc_charge it is charged from the grid
-    _soc("battery_soc_min", SOC_MIN, 5, 95, limits=((SOC_MAX, "below"), (SOC_CHARGE, "above"))),
-    _soc("battery_soc_max", SOC_MAX, 50, 100, limits=((SOC_MIN, "above"),)),
+    _soc(
+        "battery_soc_min",
+        SOC_MIN,
+        5,
+        95,
+        limits=((SOC_MAX, "below"), (SOC_CHARGE, "above"), (SOC_TARGET, "at_most")),
+    ),
+    _soc(
+        "battery_soc_max",
+        SOC_MAX,
+        50,
+        100,
+        limits=((SOC_MIN, "above"), (SOC_MIN_ISLAND, "above"), (SOC_TARGET, "at_least")),
+    ),
     # in island mode the battery is discharged down to soc_min_island: it must leave room below the maximum
-    _soc("battery_soc_min_island", "power_mng.soc_min_island", 5, 100, limits=((SOC_MAX, "below"),)),
+    _soc("battery_soc_min_island", SOC_MIN_ISLAND, 5, 100, limits=((SOC_MAX, "below"),)),
     _soc("battery_maintenance_charge_soc", SOC_CHARGE, 0, 50, limits=((SOC_MIN, "below"),)),
     # the fixed target with the strategy "constant"
     _soc(
         "battery_soc_target_setpoint",
-        "power_mng.soc_target_set",
+        SOC_TARGET,
         5,
         100,
         limits=((SOC_MIN, "at_least"), (SOC_MAX, "at_most")),

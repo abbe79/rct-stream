@@ -16,6 +16,7 @@ from rctclient.types import Command
 from rctclient.utils import encode_value
 
 from custom_components.rct_stream.const import CONF_ALLOW_WRITE, DOMAIN
+from custom_components.rct_stream.number import NUMBERS
 from custom_components.rct_stream.protocol import (
     MAX_LOAD_DISCHARGE_POWER,
     WRITABLE_OBJECTS,
@@ -192,6 +193,38 @@ async def test_number_limits(hass: HomeAssistant, key: str, value: float) -> Non
     write.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("key", "value", "settings"),
+    [
+        ("battery_soc_min", 60, {}),  # above the target of 50 %
+        ("battery_soc_max", 60, {"power_mng.soc_target_set": 0.9}),  # below the target
+        ("battery_soc_max", 60, {"power_mng.soc_min_island": 0.6}),  # not above the island minimum
+    ],
+)
+async def test_number_limits_in_the_other_direction(
+    hass: HomeAssistant, key: str, value: float, settings: dict[str, float]
+) -> None:
+    """A setting cannot be moved past another one that is checked against it."""
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    with (
+        answering(hub, SETTINGS | settings),
+        patch(WRITE, AsyncMock()) as write,
+        pytest.raises(ServiceValidationError),
+    ):
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id(hass, "number", key), "value": value}, blocking=True
+        )
+    write.assert_not_awaited()
+
+
+def test_limits_are_listed_at_both_settings() -> None:
+    opposite = {"below": "above", "above": "below", "at_most": "at_least", "at_least": "at_most"}
+    limits = {(d.objects[0], other, side) for d in NUMBERS for other, side in d.limits}
+    assert limits == {(other, obj, opposite[side]) for obj, other, side in limits}
+
+
 async def test_number_refuses_while_a_limit_is_unknown(hass: HomeAssistant) -> None:
     hub = await setup(hass, make_entry(hass, True))
     feed(hub, **SETTINGS)
@@ -226,7 +259,7 @@ async def test_number_limits_are_read_fresh(hass: HomeAssistant) -> None:
         pytest.raises(ServiceValidationError),
     ):
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 60}, blocking=True)
-    assert read_names == ["power_mng.soc_max", "power_mng.soc_charge"]
+    assert read_names == ["power_mng.soc_max", "power_mng.soc_charge", "power_mng.soc_target_set"]
     write.assert_not_awaited()
     assert hub._fresh == {}
 
