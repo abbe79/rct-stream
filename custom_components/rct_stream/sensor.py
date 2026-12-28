@@ -31,7 +31,7 @@ from homeassistant.const import (
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from . import RctConfigEntry
@@ -662,14 +662,26 @@ class RctLastEventSensor(RctEntity, RestoreEntity, SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         # before a value that already arrived is handed over in RctEntity.async_added_to_hass
-        if (state := await self.async_get_last_state()) is not None:
-            attributes = {key: state.attributes[key] for key in ("number", "start", "end") if key in state.attributes}
-            newest = dt_util.parse_datetime(str(attributes.get("end") or attributes.get("start")))
-            if newest is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                self._attr_native_value = state.state
-                self._attr_extra_state_attributes = attributes
-                self._newest = newest
+        stored: dict[str, Any] = {}
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            stored = extra.as_dict()
+        elif (state := await self.async_get_last_state()) is not None and state.state not in (
+            STATE_UNAVAILABLE,
+            STATE_UNKNOWN,
+        ):
+            stored = {"event": state.state, **state.attributes}  # saved by a version without extra data
+        attributes = {key: stored[key] for key in ("number", "start", "end") if key in stored}
+        newest = dt_util.parse_datetime(str(attributes.get("end") or attributes.get("start")))
+        if newest is not None and stored.get("event"):
+            self._attr_native_value = stored["event"]
+            self._attr_extra_state_attributes = attributes
+            self._newest = newest
         await super().async_added_to_hass()
+
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """The event for the next start: the state is saved without it while the sensor is unavailable."""
+        return RestoredExtraData({"event": self._attr_native_value, **self._attr_extra_state_attributes})
 
     def handle_value(self, name: str, value: Any) -> bool:
         events = [entry for entry in value if entry.entry_type != PARAMETER_CHANGED]

@@ -571,7 +571,9 @@ async def test_last_event(hass: HomeAssistant, hub, entry) -> None:
     assert (await feed(OVERVOLTAGE_END, OVERVOLTAGE)).state == "Unknown fault 129"
 
 
-async def test_last_event_survives_a_restart(hass: HomeAssistant, entry) -> None:
+@pytest.mark.parametrize("saved", ["attributes", "extra data"])
+async def test_last_event_survives_a_restart(hass: HomeAssistant, entry, saved: str) -> None:
+    """While unavailable, the state holds no event: it comes from the extra data. Older versions saved none."""
     # registered, and thus enabled, by an earlier run
     entity_id = (
         er.async_get(hass)
@@ -579,7 +581,11 @@ async def test_last_event_survives_a_restart(hass: HomeAssistant, entry) -> None
         .entity_id
     )
     old = {"number": 100, "start": "2026-07-22T16:44:39+02:00", "end": "2026-07-22T16:45:01+02:00"}
-    mock_restore_cache(hass, [State(entity_id, "Battery overvoltage", old)])
+    if saved == "attributes":
+        mock_restore_cache(hass, [State(entity_id, "Battery overvoltage", old)])
+    else:
+        extra = {"event": "Battery overvoltage", **old}
+        mock_restore_cache_with_extra_data(hass, [(State(entity_id, "unavailable"), extra)])
 
     async def idle(self):
         await asyncio.Event().wait()
@@ -592,6 +598,9 @@ async def test_last_event_survives_a_restart(hass: HomeAssistant, entry) -> None
     state = hass.states.get(entity_id)
     assert state.state == "Battery overvoltage"
     assert state.attributes["end"] == old["end"]
+    # and it is saved again for the next restart, whatever the state is then
+    sensor = hass.data["entity_components"]["sensor"].get_entity(entity_id)
+    assert sensor.extra_restore_state_data.as_dict() == {"event": "Battery overvoltage", **old}
 
 
 async def test_local_timestamp(hass: HomeAssistant, freezer) -> None:
