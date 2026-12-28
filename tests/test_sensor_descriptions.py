@@ -8,7 +8,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import PERCENTAGE, EntityCategory
 
 from custom_components.rct_stream.binary_sensor import BATTERY_BITS, FAULT, ISLAND_MODE
-from custom_components.rct_stream.sensor import FAULTS_SENSOR, SENSORS
+from custom_components.rct_stream.sensor import FAULTS_SENSOR, LAST_EVENT, SENSORS
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "rct_stream"
 BY_KEY = {description.key: description for description in SENSORS}
@@ -17,7 +17,7 @@ BY_KEY = {description.key: description for description in SENSORS}
 @pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
 def test_every_sensor_has_a_name(file: str) -> None:
     names = json.loads((COMPONENT / file).read_text())["entity"]["sensor"]
-    missing = {d.translation_key for d in (*SENSORS, FAULTS_SENSOR)} - names.keys()
+    missing = {d.translation_key for d in (*SENSORS, FAULTS_SENSOR, LAST_EVENT)} - names.keys()
     assert not missing
 
 

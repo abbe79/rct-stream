@@ -14,7 +14,7 @@ directly to the inverter over the local network (TCP port 8899).
   everything else.
   A value the inverter does not answer (e.g. an unused PV string) is asked for ever more rarely,
   at most every 5 minutes.
-- **Leaves the inverter alone.** No settings are written, and no periodic subscriptions
+- **Leaves the inverter alone.** No settings are written by default, and no periodic subscriptions
   (`READ_PERIODICALLY`) are made: the inverter keeps at most 64 of them for all clients together,
   and other devices may depend on them.
 - **Writes only what changed.** Power values are rounded to 10 W and written at most every 5 s,
@@ -50,9 +50,15 @@ power), and island mode (binary sensor, taken from bit 0 of `prim_sm.island_flag
 real island operation, so the raw value is an attribute). Enable them in the UI: the integration reloads
 and from then on requests those values too. Only values of enabled entities are requested.
 
+**Last event** (disabled by default) shows the latest fault or reset in the inverter's event log in plain
+text, with number, start and end as attributes. Changed settings, which the log holds too, are left out:
+energy managers such as evcc change the minimum state of charge all the time. The protocol has no read
+request for the log: while this sensor is enabled, the integration sends a write request with a time every
+10 minutes, which the inverter answers with the log. It is a query and changes no setting.
+
 ### Write access (optional, off by default)
 
-The integration only reads, unless you turn on **Allow write access** in the options of the
+The integration changes no settings, unless you turn on **Allow write access** in the options of the
 integration. Then it adds a few battery settings as number and select entities: minimum and maximum
 state of charge, minimum state of charge in island mode, maintenance charge threshold and power, state
 of charge strategy, the target for the strategy "constant", and the maximum discharge power into the

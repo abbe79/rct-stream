@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import Callable
+from datetime import UTC
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -15,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.util import dt as dt_util
 
 from .client import RctClient
 from .const import DOMAIN, FRESH_READ_TIMEOUT, MANUFACTURER, PLANT_OBJECTS
@@ -37,6 +39,11 @@ def async_delete_issues(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Withdraw the repair issues of an entry (they are raised again if the cause is still there)."""
     ir.async_delete_issue(hass, DOMAIN, foreign_issue_id(entry))
     ir.async_delete_issue(hass, DOMAIN, plant_issue_id(entry))
+
+
+def local_timestamp() -> float:
+    """Now in Home Assistant's time zone, as if it were UTC (the inverter keeps its clock that way)."""
+    return dt_util.now().replace(tzinfo=UTC).timestamp()
 
 
 type ValueListener = Callable[[Any], None]
@@ -63,6 +70,7 @@ class RctHub:
             entry.data[CONF_PORT],
             self._handle_values,
             wanted=lambda: {name: min(ages) for name, ages in self._max_ages.items() if ages},
+            local_time=local_timestamp,
         )
 
     @property

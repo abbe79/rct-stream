@@ -23,9 +23,14 @@ from .const import (
     READ_TIMEOUT,
     RECONNECT_DELAY,
 )
-from .protocol import StreamParser, Value, read_frame, write_frame
+from .protocol import EVENT_LOG, StreamParser, Value, event_log_frame, read_frame, write_frame
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _system_local_time() -> float:
+    now = time.time()
+    return now + time.localtime(now).tm_gmtoff
 
 
 class RctClient:
@@ -63,6 +68,7 @@ class RctClient:
         max_retry_interval: float = MAX_RETRY_INTERVAL,
         keepalive_interval: float = KEEPALIVE_INTERVAL,
         initial_wait: float = MAX_AGE,
+        local_time: Callable[[], float] = _system_local_time,
     ) -> None:
         self.host = host
         self.port = port
@@ -83,6 +89,7 @@ class RctClient:
         self._max_retry_interval = max_retry_interval
         self._keepalive_interval = keepalive_interval
         self._initial_wait = initial_wait
+        self._local_time = local_time  # local time as if it were UTC, the way the inverter keeps it
         self._last_sent = 0.0  # time.monotonic() of the last write on the current connection
         self._writer: asyncio.StreamWriter | None = None  # while data arrives on the current connection
 
@@ -254,7 +261,11 @@ class RctClient:
             self.unanswered[name] = self.unanswered.get(name, 0) + 1
             if self.unanswered[name] == FREE_RETRIES + 1:
                 _LOGGER.debug("%s not answered %d times, asking ever more rarely", name, FREE_RETRIES)
-            frames.append(read_frame(name))
+            if name == EVENT_LOG:
+                # an hour ahead: the clock of the inverter may be fast
+                frames.append(event_log_frame(int(self._local_time()) + 3600))
+            else:
+                frames.append(read_frame(name))
         self.requests_sent += len(frames)
         return frames
 

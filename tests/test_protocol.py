@@ -4,9 +4,9 @@ from rctclient.frame import make_frame
 from rctclient.types import Command, FrameType
 from rctclient.utils import encode_value
 
-from custom_components.rct_stream.protocol import StreamParser, dump_record, object_info, read_dump
+from custom_components.rct_stream.protocol import EVENT_LOG, LogEntry, StreamParser, dump_record, object_info, read_dump
 
-from .fake_inverter import request, response
+from .fake_inverter import event_log_response, request, response
 
 SAMPLE_VALUES = {
     "inverter_sn": "TEST000000000",
@@ -99,3 +99,20 @@ def test_dump_roundtrip(tmp_path):
     records = read_dump(str(path))
     assert [t for t, _ in records] == [1.0, 2.0]
     assert b"".join(data for _, data in records) == SAMPLE
+
+
+def test_event_log_keeps_start_and_end_of_a_fault():
+    end = (100, 0x6A60F377, 0x6A60F38D, 0x441F4D40, 0)
+    start = (100, 0x6A60F377, 0, 0x441F4D40, 0)
+    values, parser = parse([event_log_response(end, start, until=1), SAMPLE])
+    assert values[0].name == EVENT_LOG
+    assert values[0].value == [LogEntry(*end), LogEntry(*start)]
+    assert [entry.last_time for entry in values[0].value] == [0x6A60F38D, 0x6A60F377]
+    assert len(values) == 1 + len(SAMPLE_VALUES)
+
+
+def test_broken_event_log_is_skipped():
+    frame = make_frame(Command.LONG_RESPONSE, object_info(EVENT_LOG).object_id, b"\0" * 10)
+    values, parser = parse([frame, SAMPLE])
+    assert len(values) == len(SAMPLE_VALUES)
+    assert parser.stats.unknown_ids == {object_info(EVENT_LOG).object_id}

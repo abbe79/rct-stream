@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import struct
 from typing import Any
 
 from rctclient.exceptions import RctClientException
@@ -11,7 +12,7 @@ from rctclient.frame import ReceiveFrame, make_frame
 from rctclient.types import Command
 from rctclient.utils import decode_value, encode_value
 
-from custom_components.rct_stream.protocol import object_info, object_info_by_id
+from custom_components.rct_stream.protocol import EVENT_LOG, object_info, object_info_by_id
 
 
 def response(name: str, value: Any) -> bytes:
@@ -24,10 +25,18 @@ def request(command: Command, name: str) -> bytes:
     return make_frame(command, object_info(name).object_id)
 
 
+def event_log_response(*entries: tuple[int, int, int, int, int], until: int = 0) -> bytes:
+    """The answer to an event log query, entries as raw words."""
+    payload = struct.pack(">I", until) + b"".join(struct.pack(">5I", *entry) for entry in entries)
+    return make_frame(Command.LONG_RESPONSE, object_info(EVENT_LOG).object_id, payload)
+
+
 class FakeInverter:
     def __init__(self, values: dict[str, Any]) -> None:
         self.values = dict(values)
         self.requests: list[tuple[Command, str]] = []
+        self.event_log: list[tuple[int, int, int, int, int]] = []
+        self.event_log_queries: list[int] = []
         self.connections = 0
         self._writers: list[asyncio.StreamWriter] = []
         self._server: asyncio.Server | None = None
@@ -79,7 +88,12 @@ class FakeInverter:
                         info = object_info_by_id(frame.id)
                         name = info.name
                         self.requests.append((frame.command, name))
-                        if frame.command == Command.WRITE:
+                        if frame.command == Command.WRITE and name == EVENT_LOG:
+                            until = decode_value(info.request_data_type, frame.data)
+                            self.event_log_queries.append(until)
+                            writer.write(event_log_response(*self.event_log, until=until))
+                            await writer.drain()
+                        elif frame.command == Command.WRITE:
                             self.values[name] = decode_value(info.request_data_type, frame.data)
                         if name in self.values:
                             writer.write(response(name, self.values[name]))

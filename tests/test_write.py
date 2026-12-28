@@ -98,6 +98,7 @@ def test_only_volatile_settings_can_be_written() -> None:
         "p_rec_lim[1]",
         "battery.soc",
         CALIBRATION_DISCHARGE_POWER,
+        "logger.error_log_time_stamp",
     ):
         with pytest.raises(ValueError):
             write_frame(name, 0)
