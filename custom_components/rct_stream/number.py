@@ -139,8 +139,7 @@ class RctNumber(RctEntity, NumberEntity):
                     translation_key=f"write_must_be_{side}",
                     translation_placeholders={"limit": f"{limit:g}"},
                 )
-        if value == self._attr_native_value:
-            return
+        # also written if it equals the shown value: that one may be minutes old, and changed in the app meanwhile
         await self.hub.async_write(description.objects[0], float(value) / description.scale)
 
     @staticmethod
