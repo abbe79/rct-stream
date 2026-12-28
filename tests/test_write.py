@@ -363,6 +363,26 @@ async def test_write_asks_for_an_unknown_plant_state(
         write.assert_awaited_once()
 
 
+async def test_no_write_after_the_plant_state_became_unknown(hass: HomeAssistant) -> None:
+    """A standalone inverter that later reports an unknown network mode is not standalone any more."""
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **{MAX_LOAD_DISCHARGE_POWER: 10000.0})
+    await hass.async_block_till_done()
+    assert hub.plant_known
+    unknown = {"wifi.sockb_protocol": 7, "net.n_descendants": 0}
+    feed(hub, **unknown)
+    assert not hub.plant_known
+    power = {"entity_id": entity_id(hass, "number", "battery_max_discharge_power"), "value": 3000}
+    with answering(hub, unknown), patch(WRITE, AsyncMock()) as write, pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call("number", "set_value", power, blocking=True)
+    assert err.value.translation_key == "write_plant_unknown"
+    write.assert_not_awaited()
+    # back to a known state: writes work again
+    with answering(hub, STANDALONE), patch(WRITE, AsyncMock()) as write:
+        await hass.services.async_call("number", "set_value", power, blocking=True)
+    write.assert_awaited_once()
+
+
 async def test_not_connected(hass: HomeAssistant) -> None:
     hub = await setup(hass, make_entry(hass, True))
     feed(hub, **SETTINGS)
