@@ -290,6 +290,35 @@ async def test_number_limits_without_earlier_values(hass: HomeAssistant) -> None
     write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
 
 
+async def test_parallel_writes_are_checked_one_after_the_other(hass: HomeAssistant) -> None:
+    """Minimum and maximum set at the same time must not both be checked against the old values."""
+    hub = await setup(hass, make_entry(hass, True))
+    inverter = SETTINGS | {"power_mng.soc_min": 0.1, "power_mng.soc_max": 0.95, "power_mng.soc_target_set": 0.6}
+    feed(hub, **inverter)
+    await hass.async_block_till_done()
+
+    async def read(self, names):
+        await asyncio.sleep(0.01)
+        feed(hub, **{name: inverter[name] for name in names})
+
+    async def write(self, name, value):
+        await asyncio.sleep(0.01)
+        inverter[name] = value
+
+    def set_to_60(key: str):
+        data = {"entity_id": entity_id(hass, "number", key), "value": 60}
+        return hass.services.async_call("number", "set_value", data, blocking=True)
+
+    with patch(READ, read), patch(WRITE, write):
+        results = await asyncio.gather(
+            set_to_60("battery_soc_min"), set_to_60("battery_soc_max"), return_exceptions=True
+        )
+    assert results[0] is None
+    assert isinstance(results[1], ServiceValidationError)
+    assert inverter["power_mng.soc_min"] == pytest.approx(0.6)
+    assert inverter["power_mng.soc_max"] == 0.95
+
+
 async def test_select_strategy(hass: HomeAssistant) -> None:
     hub = await setup(hass, make_entry(hass, True))
     feed(hub, **SETTINGS)

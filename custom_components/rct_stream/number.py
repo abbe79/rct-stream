@@ -142,20 +142,23 @@ class RctNumber(RctEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         description = self.entity_description
-        # the settings this one is checked against, read fresh: they may have been changed in the app meanwhile
-        current = (
-            await self.hub.async_read_fresh(tuple(obj for obj, _ in description.limits)) if description.limits else {}
-        )
-        for obj, side in description.limits:
-            limit = round(float(current[obj]) * self._scale_of(obj), 1)
-            if not _within(value, side, limit):
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN,
-                    translation_key=f"write_must_be_{side}",
-                    translation_placeholders={"limit": f"{limit:g}"},
-                )
-        # also written if it equals the shown value: that one may be minutes old, and changed in the app meanwhile
-        await self.hub.async_write(description.objects[0], float(value) / description.scale)
+        async with self.hub.write_lock:
+            # the settings this one is checked against, read fresh: they may have been changed in the app meanwhile
+            current = (
+                await self.hub.async_read_fresh(tuple(obj for obj, _ in description.limits))
+                if description.limits
+                else {}
+            )
+            for obj, side in description.limits:
+                limit = round(float(current[obj]) * self._scale_of(obj), 1)
+                if not _within(value, side, limit):
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key=f"write_must_be_{side}",
+                        translation_placeholders={"limit": f"{limit:g}"},
+                    )
+            # also written if it equals the shown value: that one may be minutes old, and changed in the app meanwhile
+            await self.hub.async_write(description.objects[0], float(value) / description.scale)
 
     @staticmethod
     def _scale_of(obj: str) -> float:

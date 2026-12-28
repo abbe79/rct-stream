@@ -65,6 +65,9 @@ class RctHub:
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
         self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
         self._fresh: dict[str, list[asyncio.Future[Any]]] = defaultdict(list)  # name -> waiting for its next value
+        # held from reading the limits of a setting until it is written: two writes at the same time would
+        # both be checked against the old values, and could contradict each other afterwards
+        self.write_lock = asyncio.Lock()
         self.client = RctClient(
             entry.data[CONF_HOST],
             entry.data[CONF_PORT],
