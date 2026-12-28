@@ -111,6 +111,14 @@ def test_event_log_keeps_start_and_end_of_a_fault():
     assert len(values) == 1 + len(SAMPLE_VALUES)
 
 
+def test_broken_history_table_is_skipped():
+    """The history asked for by another client, with a payload of a wrong length."""
+    info = object_info("logger.day_egrid_load_log_ts")
+    values, parser = parse([make_frame(Command.LONG_RESPONSE, info.object_id, b"\0" * 8), SAMPLE])
+    assert len(values) == len(SAMPLE_VALUES)
+    assert parser.stats.unknown_ids == {info.object_id}
+
+
 def test_broken_event_log_is_skipped():
     frame = make_frame(Command.LONG_RESPONSE, object_info(EVENT_LOG).object_id, b"\0" * 10)
     values, parser = parse([frame, SAMPLE])

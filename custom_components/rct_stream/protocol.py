@@ -228,7 +228,8 @@ class StreamParser:
                 value = decode_event_log(frame.data)
             else:
                 value = decode_value(info.response_data_type, frame.data)
-        except (RctClientException, KeyError, struct.error, ValueError) as ex:
+        except (RctClientException, KeyError, struct.error, ValueError, AssertionError) as ex:
+            # AssertionError: rctclient checks the length of history and event tables with assert
             if frame.id not in self.stats.unknown_ids:
                 self.stats.unknown_ids.add(frame.id)
                 _LOGGER.debug("Cannot decode id %#010x (%r), ignoring it from now on", frame.id, ex)
