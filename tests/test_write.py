@@ -42,13 +42,17 @@ def make_entry(hass: HomeAssistant, allow_write: bool) -> MockConfigEntry:
     return entry
 
 
-async def setup(hass: HomeAssistant, entry: MockConfigEntry):
+STANDALONE = {"wifi.sockb_protocol": 0, "net.n_descendants": 0}
+
+
+async def setup(hass: HomeAssistant, entry: MockConfigEntry, plant: dict[str, int] = STANDALONE):
     async def idle(self):
         await asyncio.Event().wait()
 
     with patch("custom_components.rct_stream.client.RctClient.run", idle):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
+    feed(entry.runtime_data, **plant)
     return entry.runtime_data
 
 
@@ -275,6 +279,39 @@ async def test_no_write_in_a_plant(hass: HomeAssistant) -> None:
             blocking=True,
         )
     write.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (STANDALONE, None),
+        ({"wifi.sockb_protocol": 1, "net.n_descendants": 1}, "write_plant"),
+        ({"wifi.sockb_protocol": 0}, "write_plant_unknown"),  # one object stays unanswered
+        ({"wifi.sockb_protocol": 7, "net.n_descendants": 0}, "write_plant_unknown"),  # unknown network mode
+    ],
+)
+async def test_write_asks_for_an_unknown_plant_state(
+    hass: HomeAssistant, answer: dict[str, int], error: str | None
+) -> None:
+    """Right after connecting, no plant role does not mean standalone yet."""
+    hub = await setup(hass, make_entry(hass, True), plant={})
+    feed(hub, **{MAX_LOAD_DISCHARGE_POWER: 10000.0})
+    await hass.async_block_till_done()
+    power = {"entity_id": entity_id(hass, "number", "battery_max_discharge_power"), "value": 3000}
+    raises = pytest.raises(HomeAssistantError) if error else contextlib.nullcontext()
+    with (
+        answering(hub, answer) as read_names,
+        patch("custom_components.rct_stream.hub.FRESH_READ_TIMEOUT", 0.05),
+        patch(WRITE, AsyncMock()) as write,
+        raises as err,
+    ):
+        await hass.services.async_call("number", "set_value", power, blocking=True)
+    assert read_names == ["wifi.sockb_protocol", "net.n_descendants"]
+    if error:
+        assert err.value.translation_key == error
+        write.assert_not_awaited()
+    else:
+        write.assert_awaited_once()
 
 
 async def test_not_connected(hass: HomeAssistant) -> None:

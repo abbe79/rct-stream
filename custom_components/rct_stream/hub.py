@@ -17,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .client import RctClient
-from .const import DOMAIN, FRESH_READ_TIMEOUT, MANUFACTURER
+from .const import DOMAIN, FRESH_READ_TIMEOUT, MANUFACTURER, PLANT_OBJECTS
 from .device import hardware_revision, model_from_serial
 from .protocol import Value
 
@@ -53,6 +53,7 @@ class RctHub:
         # serial numbers of other inverters whose responses showed up in the stream (multi-inverter plants)
         self.foreign_serials: set[str] = set()
         self.plant_role: str | None = None  # "master" or "slave" if the inverter says it is part of a plant
+        self.plant_known = False  # whether plant_role None means standalone rather than "not known yet"
         self._plant_values: dict[str, int] = {}  # last values of the PLANT_OBJECTS
         self._listeners: dict[str, list[ValueListener]] = defaultdict(list)
         self._max_ages: dict[str, list[float]] = defaultdict(list)  # name -> max. age wanted by each subscriber
@@ -98,7 +99,11 @@ class RctHub:
         and even then it may be minutes old. Refused like a write in a plant, where the answer may come from
         another inverter.
         """
-        self._check_write_allowed()
+        await self._async_ensure_write_allowed()
+        return await self._async_read_now(names, "write_limit_unknown")
+
+    async def _async_read_now(self, names: tuple[str, ...], unanswered: str) -> dict[str, Any]:
+        """Read ``names`` and wait for their values; ``unanswered`` is the error message without an answer."""
         loop = asyncio.get_running_loop()
         futures = {name: loop.create_future() for name in names}
         for name, future in futures.items():
@@ -112,7 +117,7 @@ class RctHub:
                 async with asyncio.timeout(FRESH_READ_TIMEOUT):
                     return {name: await future for name, future in futures.items()}
             except TimeoutError as ex:
-                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_limit_unknown") from ex
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key=unanswered) from ex
         finally:
             for name, future in futures.items():
                 if future in self._fresh[name]:
@@ -120,7 +125,21 @@ class RctHub:
                 if not self._fresh[name]:
                     del self._fresh[name]
 
-    def _check_write_allowed(self) -> None:
+    async def _async_ensure_write_allowed(self) -> None:
+        """Raise unless the inverter is known to be standalone.
+
+        The client asks for the PLANT_OBJECTS once per connection. Right after connecting, or if an answer
+        got lost, they are asked for again here.
+        """
+        self._check_no_plant()
+        if self.plant_known:
+            return
+        await self._async_read_now(PLANT_OBJECTS, "write_plant_unknown")
+        self._check_no_plant()
+        if not self.plant_known:  # answered, but with a network mode that is not known
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_plant_unknown")
+
+    def _check_no_plant(self) -> None:
         if self.foreign_serials or self.plant_role:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_plant")
 
@@ -129,8 +148,9 @@ class RctHub:
 
         Refused while responses of another inverter show up in the stream: the write may reach the
         inverter that was asked, but the values the entities check it against may be someone else's.
+        Also refused while it is unknown whether the inverter is part of a plant.
         """
-        self._check_write_allowed()
+        await self._async_ensure_write_allowed()
         try:
             await self.client.write(name, value)
         except (ConnectionError, OSError) as ex:
@@ -147,7 +167,7 @@ class RctHub:
                     future.set_result(value.value)
             if value.name == "svnversion":
                 self._update_firmware(str(value.value))
-            elif value.name in ("wifi.sockb_protocol", "net.n_descendants"):
+            elif value.name in PLANT_OBJECTS:
                 self._check_plant(value.name, value.value)
             for listener in tuple(self._listeners.get(value.name, ())):
                 try:
@@ -204,6 +224,7 @@ class RctHub:
             role = None  # standalone
         else:
             return  # not known yet
+        self.plant_known = True
         if self.plant_role == role:
             return
         self.plant_role = role
