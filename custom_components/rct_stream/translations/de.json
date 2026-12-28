@@ -389,6 +389,9 @@
     "write_limit_unknown": {
       "message": "Eine abhängige Einstellung konnte nicht vom Wechselrichter gelesen werden. Bitte gleich noch einmal versuchen."
     },
+    "write_not_finite": {
+      "message": "Der Wert muss eine Zahl sein."
+    },
     "write_must_be_below": {
       "message": "Der Wert muss unter {limit} liegen."
     },
