@@ -108,6 +108,7 @@ def test_calibration_and_charge_settings_are_disabled_diagnostics() -> None:
         "battery_calibration_days_in_advance",
         "battery_calibration_soc_threshold",
         "battery_calibration_charge_power",
+        "battery_calibration_discharge_power",
         "battery_status_bits",
         "battery_status",
         "battery_status_extra",

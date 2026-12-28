@@ -37,6 +37,7 @@ from .device import OPERATING_STATES
 from .entity import RctEntity
 from .faults import FaultWords
 from .hub import RctHub
+from .protocol import CALIBRATION_DISCHARGE_POWER
 
 
 def to_tens(value: float) -> int:
@@ -323,6 +324,7 @@ SENSORS: tuple[RctSensorEntityDescription, ...] = (
         rare=True,
     ),
     _setting_power("battery_calibration_charge_power", "power_mng.calib_charge_power"),
+    _setting_power("battery_calibration_discharge_power", CALIBRATION_DISCHARGE_POWER),
     # raw status words: they show the phases of a calibration ("charging (adjust)", "charging (calibrate)")
     # openWB lists bat_status as a connection state (0 to 3), but during a calibration it showed the same
     # bits as battery.status2 (8 while charging to full, 1024 while discharging to empty)

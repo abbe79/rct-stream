@@ -18,6 +18,7 @@ from rctclient.utils import encode_value
 from custom_components.rct_stream.const import CONF_ALLOW_WRITE, DOMAIN
 from custom_components.rct_stream.number import NUMBERS
 from custom_components.rct_stream.protocol import (
+    CALIBRATION_DISCHARGE_POWER,
     MAX_LOAD_DISCHARGE_POWER,
     WRITABLE_OBJECTS,
     StreamParser,
@@ -96,6 +97,7 @@ def test_only_volatile_settings_can_be_written() -> None:
         "p_rec_lim[0]",
         "p_rec_lim[1]",
         "battery.soc",
+        CALIBRATION_DISCHARGE_POWER,
     ):
         with pytest.raises(ValueError):
             write_frame(name, 0)
@@ -163,6 +165,13 @@ async def test_max_discharge_power(hass: HomeAssistant) -> None:
     with patch(WRITE, AsyncMock()) as write:
         await hass.services.async_call("number", "set_value", {"entity_id": power, "value": 3000}, blocking=True)
     write.assert_awaited_once_with(MAX_LOAD_DISCHARGE_POWER, 3000.0)
+
+
+def test_calibration_discharge_power_is_decoded_by_its_id() -> None:
+    payload = encode_value(object_info(CALIBRATION_DISCHARGE_POWER).response_data_type, 4000.0)
+    assert payload.hex() == "457a0000"  # as read from a real inverter
+    values = StreamParser().feed(make_frame(Command.RESPONSE, 0xB53DA92D, payload))
+    assert [(v.name, v.value) for v in values] == [(CALIBRATION_DISCHARGE_POWER, 4000.0)]
 
 
 def test_extra_object_is_decoded_and_written_by_its_id() -> None:
