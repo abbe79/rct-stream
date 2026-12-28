@@ -38,6 +38,18 @@ FAULT = RctBinarySensorEntityDescription(
 )
 
 
+# Bit 0 of prim_sm.island_flag ("grid-separated" in the protocol specification, which explains neither values
+# nor bits). On the grid a real inverter shows 2; rctmon documents 1 as island mode, rct-panel uses bit 0 too.
+# Not verified in real island operation yet: hence the raw value as attribute.
+ISLAND_MODE = RctBinarySensorEntityDescription(
+    key="island_mode",
+    translation_key="island_mode",
+    objects=("prim_sm.island_flag",),
+    mask=1,
+    entity_registry_enabled_default=False,
+)
+
+
 def _battery_bit(key: str, mask: int) -> RctBinarySensorEntityDescription:
     """A bit of battery.status2, the status the battery management system reports (see battery.py)."""
     return RctBinarySensorEntityDescription(
@@ -63,7 +75,11 @@ async def async_setup_entry(
 ) -> None:
     hub = entry.runtime_data
     async_add_entities(
-        [RctFaultBinarySensor(hub, FAULT), *(RctBitBinarySensor(hub, description) for description in BATTERY_BITS)]
+        [
+            RctFaultBinarySensor(hub, FAULT),
+            RctIslandBinarySensor(hub, ISLAND_MODE),
+            *(RctBitBinarySensor(hub, description) for description in BATTERY_BITS),
+        ]
     )
 
 
@@ -80,6 +96,18 @@ class RctBitBinarySensor(RctEntity, BinarySensorEntity):
         if new == self._attr_is_on:
             return False
         self._attr_is_on = new
+        return True
+
+
+class RctIslandBinarySensor(RctBitBinarySensor):
+    """Island mode, with the raw value as attribute: it may tell more than the one bit (see ISLAND_MODE)."""
+
+    def handle_value(self, name: str, value: Any) -> bool:
+        changed = super().handle_value(name, value)
+        attributes = {"raw_value": value}
+        if attributes == getattr(self, "_attr_extra_state_attributes", None):
+            return changed
+        self._attr_extra_state_attributes = attributes
         return True
 
 

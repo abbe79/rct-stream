@@ -28,6 +28,9 @@
       "fault": {
         "name": "Störung"
       },
+      "island_mode": {
+        "name": "Inselbetrieb"
+      },
       "battery_calibration": {
         "name": "Akku Kalibrierung"
       },

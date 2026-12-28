@@ -36,18 +36,19 @@ energy per string, house consumption (power and energy), battery energy charged/
 battery temperature, state of health and cycles, next battery calibration, operating state, fault
 (binary) and fault message (text). The device shows the model derived from the serial number and the firmware version.
 
-Many more values are available but disabled: grid power (total and per phase) and voltages,
-frequency, phase loads, daily counters (PV, house, AC, grid import and feed-in), battery
-voltage/current and limits, lowest/highest cell voltage and temperature, state of charge target and
-limits (also the island minimum and the maintenance charge from the grid), state of charge strategy,
-efficiency, measured capacity, cycles per battery module, calibration settings (interval, days in
-advance, early start threshold, charge and discharge power), the voltage spread of the cells per battery
-module (with voltage and temperature of all 24 cells as attributes), battery status words (raw value, with
-the names of the set bits as attribute; the names are not official RCT names) and binary sensors for
-calibration, battery full, battery empty and balancing taken from them, insulation resistance, heat sink
-temperatures, raw fault bits, and the values an energy manager such as evcc sets (power reduction, external
-battery target power). Enable them in the UI: the integration reloads and from then on requests those values
-too. Only values of enabled entities are requested.
+Many more values are available but disabled: grid power (total and per phase) and voltages, frequency,
+phase loads, daily counters (PV, house, AC, grid import and feed-in), battery voltage/current and
+limits, lowest/highest cell voltage and temperature, state of charge target and limits (also the island
+minimum and the maintenance charge from the grid), state of charge strategy, efficiency, measured
+capacity, cycles per battery module, calibration settings (interval, days in advance, early start
+threshold, charge and discharge power), the voltage spread of the cells per battery module (with voltage
+and temperature of all 24 cells as attributes), battery status words (raw value, with the names of the
+set bits as attribute; the names are not official RCT names) and binary sensors for calibration, battery
+full, battery empty and balancing taken from them, insulation resistance, heat sink temperatures, raw
+fault bits, the values an energy manager such as evcc sets (power reduction, external battery target
+power), and island mode (binary sensor, taken from bit 0 of `prim_sm.island_flag`; not yet verified in
+real island operation, so the raw value is an attribute). Enable them in the UI: the integration reloads
+and from then on requests those values too. Only values of enabled entities are requested.
 
 ### Write access (optional, off by default)
 

@@ -28,6 +28,9 @@
       "fault": {
         "name": "Fault"
       },
+      "island_mode": {
+        "name": "Island mode"
+      },
       "battery_calibration": {
         "name": "Battery calibration"
       },

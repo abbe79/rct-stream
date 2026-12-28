@@ -7,7 +7,7 @@ import pytest
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import PERCENTAGE, EntityCategory
 
-from custom_components.rct_stream.binary_sensor import BATTERY_BITS, FAULT
+from custom_components.rct_stream.binary_sensor import BATTERY_BITS, FAULT, ISLAND_MODE
 from custom_components.rct_stream.sensor import FAULTS_SENSOR, SENSORS
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "rct_stream"
@@ -24,7 +24,7 @@ def test_every_sensor_has_a_name(file: str) -> None:
 @pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
 def test_every_binary_sensor_has_a_name(file: str) -> None:
     names = json.loads((COMPONENT / file).read_text())["entity"]["binary_sensor"]
-    assert not {d.translation_key for d in (FAULT, *BATTERY_BITS)} - names.keys()
+    assert not {d.translation_key for d in (FAULT, ISLAND_MODE, *BATTERY_BITS)} - names.keys()
 
 
 def test_battery_bits_are_disabled_by_default() -> None:
