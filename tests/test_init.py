@@ -479,6 +479,18 @@ async def enable(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key
     return entity_id
 
 
+async def test_island_mode(hass: HomeAssistant, hub, entry) -> None:
+    entity_id = await enable(hass, entry, "binary_sensor", "island_mode")
+    hub = entry.runtime_data
+    # 2 is what a real inverter shows on the grid; from 1 to 3 only the attribute changes
+    for value, expected in ((2, "off"), (1, "on"), (3, "on"), (2, "off"), (0, "off")):
+        hub._handle_values([Value(0, "prim_sm.island_flag", value)])
+        await hass.async_block_till_done()
+        state = hass.states.get(entity_id)
+        assert state.state == expected
+        assert state.attributes["raw_value"] == value
+
+
 def cells_response(module: int, cells: list[tuple[int, int]]) -> list[Value]:
     """What the parser makes of the answer for a battery module, cells as (temperature byte, mV)."""
     payload = b"".join(bytes([temperature]) + mv.to_bytes(2, "little") + b"\0" for temperature, mv in cells)
