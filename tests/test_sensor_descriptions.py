@@ -1,6 +1,7 @@
 """Sensor descriptions: translations and conversions, without Home Assistant running."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,8 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import PERCENTAGE, EntityCategory
 
 from custom_components.rct_stream.binary_sensor import BATTERY_BITS, FAULT, ISLAND_MODE
+from custom_components.rct_stream.number import NUMBERS
+from custom_components.rct_stream.select import SOC_STRATEGY
 from custom_components.rct_stream.sensor import FAULTS_SENSOR, LAST_EVENT, SENSORS
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "rct_stream"
@@ -127,3 +130,40 @@ def test_calibration_and_charge_settings_are_disabled_diagnostics() -> None:
 def test_soc_strategy_states_are_translated(file: str) -> None:
     names = json.loads((COMPONENT / file).read_text())["entity"]["sensor"]
     assert set(names["battery_soc_strategy"]["state"]) == set(BY_KEY["battery_soc_strategy"].options)
+
+
+ALL_DESCRIPTIONS = {
+    "sensor": (*SENSORS, FAULTS_SENSOR, LAST_EVENT),
+    "binary_sensor": (FAULT, ISLAND_MODE, *BATTERY_BITS),
+    "number": NUMBERS,
+    "select": (SOC_STRATEGY,),
+}
+
+
+def test_icons() -> None:
+    icons = json.loads((COMPONENT / "icons.json").read_text())["entity"]
+    for platform, descriptions in ALL_DESCRIPTIONS.items():
+        keys = {d.translation_key for d in descriptions}
+        assert not icons[platform].keys() - keys, "icon without entity"
+        # without a device class Home Assistant falls back to the same generic icon for everything
+        assert not {d.translation_key for d in descriptions if d.device_class is None} - icons[platform].keys()
+        for icon in icons[platform].values():
+            for name in (icon["default"], *icon.get("state", {}).values()):
+                assert re.fullmatch(r"mdi:[a-z0-9-]+", name)
+
+
+@pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_names_are_short_and_unique(file: str) -> None:
+    for platform, entities in json.loads((COMPONENT / file).read_text())["entity"].items():
+        names = [entity["name"].format(index=1) for entity in entities.values()]
+        assert len(set(names)) == len(names), platform
+        # longer names are cut off in a dashboard card
+        assert not [name for name in names if len(name) > 40], platform
+
+
+@pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
+def test_status_words_translate_zero(file: str) -> None:
+    names = json.loads((COMPONENT / file).read_text())["entity"]["sensor"]
+    for description in SENSORS:
+        if description.status_flags:
+            assert names[description.translation_key]["state"].keys() == {"0"}

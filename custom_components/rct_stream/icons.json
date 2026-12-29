@@ -1,0 +1,270 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "battery_balancing": {
+        "default": "mdi:scale-balance"
+      },
+      "battery_calibration": {
+        "default": "mdi:battery-outline",
+        "state": {
+          "on": "mdi:battery-sync"
+        }
+      },
+      "battery_empty": {
+        "default": "mdi:battery-outline",
+        "state": {
+          "on": "mdi:battery-alert"
+        }
+      },
+      "battery_full": {
+        "default": "mdi:battery-outline",
+        "state": {
+          "on": "mdi:battery"
+        }
+      },
+      "island_mode": {
+        "default": "mdi:transmission-tower",
+        "state": {
+          "on": "mdi:island"
+        }
+      }
+    },
+    "number": {
+      "battery_maintenance_charge_power": {
+        "default": "mdi:battery-charging-low"
+      },
+      "battery_maintenance_charge_soc": {
+        "default": "mdi:battery-alert-variant-outline"
+      },
+      "battery_max_discharge_power": {
+        "default": "mdi:home-battery-outline"
+      },
+      "battery_soc_max": {
+        "default": "mdi:battery-high"
+      },
+      "battery_soc_min": {
+        "default": "mdi:battery-low"
+      },
+      "battery_soc_min_island": {
+        "default": "mdi:island"
+      },
+      "battery_soc_target_setpoint": {
+        "default": "mdi:target"
+      }
+    },
+    "select": {
+      "battery_soc_strategy": {
+        "default": "mdi:strategy"
+      }
+    },
+    "sensor": {
+      "battery_actuator_temperature": {
+        "default": "mdi:thermometer-lines"
+      },
+      "battery_calibration_charge_power": {
+        "default": "mdi:battery-arrow-up"
+      },
+      "battery_calibration_days_in_advance": {
+        "default": "mdi:calendar-arrow-left"
+      },
+      "battery_calibration_discharge_power": {
+        "default": "mdi:battery-arrow-down"
+      },
+      "battery_calibration_interval": {
+        "default": "mdi:calendar-refresh"
+      },
+      "battery_calibration_soc_threshold": {
+        "default": "mdi:battery-clock"
+      },
+      "battery_capacity_measured": {
+        "default": "mdi:battery-check"
+      },
+      "battery_cell_temperature_max": {
+        "default": "mdi:thermometer-high"
+      },
+      "battery_cell_temperature_min": {
+        "default": "mdi:thermometer-low"
+      },
+      "battery_cell_voltage_max": {
+        "default": "mdi:arrow-up-thin-circle-outline"
+      },
+      "battery_cell_voltage_min": {
+        "default": "mdi:arrow-down-thin-circle-outline"
+      },
+      "battery_cycles": {
+        "default": "mdi:battery-sync"
+      },
+      "battery_efficiency": {
+        "default": "mdi:percent-circle-outline"
+      },
+      "battery_energy_charged": {
+        "default": "mdi:battery-plus"
+      },
+      "battery_energy_discharged": {
+        "default": "mdi:battery-minus"
+      },
+      "battery_maintenance_charge_power": {
+        "default": "mdi:battery-charging-low"
+      },
+      "battery_maintenance_charge_soc": {
+        "default": "mdi:battery-alert-variant-outline"
+      },
+      "battery_max_charge_current": {
+        "default": "mdi:battery-arrow-up-outline"
+      },
+      "battery_max_discharge_current": {
+        "default": "mdi:battery-arrow-down-outline"
+      },
+      "battery_module_cell_spread": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "battery_module_cycles": {
+        "default": "mdi:battery-sync-outline"
+      },
+      "battery_next_calibration": {
+        "default": "mdi:calendar-clock"
+      },
+      "battery_power": {
+        "default": "mdi:home-battery"
+      },
+      "battery_power_external": {
+        "default": "mdi:home-battery-outline"
+      },
+      "battery_soc_max": {
+        "default": "mdi:battery-high"
+      },
+      "battery_soc_min": {
+        "default": "mdi:battery-low"
+      },
+      "battery_soc_min_island": {
+        "default": "mdi:island"
+      },
+      "battery_soc_strategy": {
+        "default": "mdi:strategy"
+      },
+      "battery_soc_target": {
+        "default": "mdi:bullseye-arrow"
+      },
+      "battery_soc_target_high": {
+        "default": "mdi:arrow-collapse-up"
+      },
+      "battery_soc_target_low": {
+        "default": "mdi:arrow-collapse-down"
+      },
+      "battery_soc_target_setpoint": {
+        "default": "mdi:target"
+      },
+      "battery_soh": {
+        "default": "mdi:battery-heart-variant"
+      },
+      "battery_status": {
+        "default": "mdi:information-outline"
+      },
+      "battery_status_bits": {
+        "default": "mdi:code-braces"
+      },
+      "battery_status_extra": {
+        "default": "mdi:chip"
+      },
+      "battery_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "fault_bits": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "faults": {
+        "default": "mdi:message-alert-outline"
+      },
+      "grid_energy_export": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "grid_energy_export_today": {
+        "default": "mdi:transmission-tower-import"
+      },
+      "grid_energy_import": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "grid_energy_import_today": {
+        "default": "mdi:transmission-tower-export"
+      },
+      "grid_power": {
+        "default": "mdi:transmission-tower"
+      },
+      "grid_power_l1": {
+        "default": "mdi:transmission-tower"
+      },
+      "grid_power_l2": {
+        "default": "mdi:transmission-tower"
+      },
+      "grid_power_l3": {
+        "default": "mdi:transmission-tower"
+      },
+      "heat_sink_temperature": {
+        "default": "mdi:heat-wave"
+      },
+      "house_energy": {
+        "default": "mdi:home-lightning-bolt"
+      },
+      "house_energy_today": {
+        "default": "mdi:home-lightning-bolt"
+      },
+      "house_power": {
+        "default": "mdi:home-lightning-bolt"
+      },
+      "house_power_l1": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "house_power_l2": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "house_power_l3": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "insulation_resistance": {
+        "default": "mdi:omega"
+      },
+      "inverter_energy": {
+        "default": "mdi:current-ac"
+      },
+      "inverter_energy_today": {
+        "default": "mdi:current-ac"
+      },
+      "inverter_power": {
+        "default": "mdi:current-ac"
+      },
+      "last_event": {
+        "default": "mdi:history"
+      },
+      "operating_state": {
+        "default": "mdi:state-machine"
+      },
+      "power_reduction": {
+        "default": "mdi:speedometer-slow"
+      },
+      "pv_energy_a": {
+        "default": "mdi:solar-panel"
+      },
+      "pv_energy_a_today": {
+        "default": "mdi:solar-panel"
+      },
+      "pv_energy_b": {
+        "default": "mdi:solar-panel"
+      },
+      "pv_energy_b_today": {
+        "default": "mdi:solar-panel"
+      },
+      "pv_power_a": {
+        "default": "mdi:solar-power-variant"
+      },
+      "pv_power_b": {
+        "default": "mdi:solar-power-variant"
+      },
+      "pv_voltage_a": {
+        "default": "mdi:solar-panel-large"
+      },
+      "pv_voltage_b": {
+        "default": "mdi:solar-panel-large"
+      }
+    }
+  }
+}

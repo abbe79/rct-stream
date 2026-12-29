@@ -52,19 +52,19 @@
         "name": "Akku Leistung"
       },
       "pv_power_a": {
-        "name": "PV Leistung String 1"
+        "name": "PV-Leistung String 1"
       },
       "pv_power_b": {
-        "name": "PV Leistung String 2"
+        "name": "PV-Leistung String 2"
       },
       "house_power": {
         "name": "Hausverbrauch"
       },
       "pv_energy_a": {
-        "name": "PV Ertrag String 1"
+        "name": "PV-Ertrag String 1"
       },
       "pv_energy_b": {
-        "name": "PV Ertrag String 2"
+        "name": "PV-Ertrag String 2"
       },
       "battery_energy_charged": {
         "name": "Akku geladen"
@@ -85,10 +85,10 @@
         "name": "Akku Zyklen"
       },
       "battery_next_calibration": {
-        "name": "Nächste Akkukalibrierung"
+        "name": "Akku nächste Kalibrierung"
       },
       "battery_calibration_interval": {
-        "name": "Akku Kalibrierintervall"
+        "name": "Akku Kalibrierung Intervall"
       },
       "grid_power": {
         "name": "Netzleistung"
@@ -106,7 +106,7 @@
         "name": "Hausverbrauch L3"
       },
       "inverter_energy": {
-        "name": "AC-Energie"
+        "name": "AC-Ertrag gesamt"
       },
       "grid_energy_import": {
         "name": "Netzbezug"
@@ -115,10 +115,10 @@
         "name": "Netzeinspeisung"
       },
       "pv_energy_a_today": {
-        "name": "PV Ertrag String 1 heute"
+        "name": "PV-Ertrag String 1 heute"
       },
       "pv_energy_b_today": {
-        "name": "PV Ertrag String 2 heute"
+        "name": "PV-Ertrag String 2 heute"
       },
       "house_energy_today": {
         "name": "Hausverbrauch heute"
@@ -136,10 +136,10 @@
         "name": "Akku max. Entladestrom"
       },
       "pv_voltage_a": {
-        "name": "PV Spannung String 1"
+        "name": "PV-Spannung String 1"
       },
       "pv_voltage_b": {
-        "name": "PV Spannung String 2"
+        "name": "PV-Spannung String 2"
       },
       "grid_voltage_l1": {
         "name": "Netzspannung L1"
@@ -154,10 +154,10 @@
         "name": "Netzfrequenz"
       },
       "heat_sink_temperature": {
-        "name": "Kühlkörper Temperatur"
+        "name": "Kühlkörpertemperatur"
       },
       "battery_actuator_temperature": {
-        "name": "Akkusteller Temperatur"
+        "name": "Akkusteller-Temperatur"
       },
       "fault_bits": {
         "name": "Störungsbits {index}"
@@ -211,7 +211,7 @@
         "name": "Leistungsbegrenzung"
       },
       "battery_soc_target": {
-        "name": "Akku Ziel-Ladestand"
+        "name": "Akku Ladeziel"
       },
       "battery_soc_min": {
         "name": "Akku Mindest-Ladestand"
@@ -223,19 +223,19 @@
         "name": "Akku Wirkungsgrad"
       },
       "battery_cell_voltage_min": {
-        "name": "Akku niedrigste Zellspannung"
+        "name": "Akku Zellspannung min."
       },
       "battery_cell_voltage_max": {
-        "name": "Akku höchste Zellspannung"
+        "name": "Akku Zellspannung max."
       },
       "battery_cell_temperature_min": {
-        "name": "Akku niedrigste Zelltemperatur"
+        "name": "Akku Zelltemperatur min."
       },
       "battery_cell_temperature_max": {
-        "name": "Akku höchste Zelltemperatur"
+        "name": "Akku Zelltemperatur max."
       },
       "battery_capacity_measured": {
-        "name": "Akku gemessene Kapazität"
+        "name": "Akku Kapazität (gemessen)"
       },
       "insulation_resistance": {
         "name": "Isolationswiderstand"
@@ -247,13 +247,13 @@
         "name": "Akkumodul {index} Zellspannungsdifferenz"
       },
       "battery_soc_target_low": {
-        "name": "Akku unteres Ladeziel"
+        "name": "Akku Ladeziel unten"
       },
       "battery_soc_target_high": {
-        "name": "Akku oberes Ladeziel"
+        "name": "Akku Ladeziel oben"
       },
       "battery_soc_target_setpoint": {
-        "name": "Akku Ladeziel-Vorgabe"
+        "name": "Akku Ladeziel Vorgabe"
       },
       "battery_soc_min_island": {
         "name": "Akku Mindest-Ladestand Inselbetrieb"
@@ -265,7 +265,7 @@
         "name": "Akku Erhaltungsladung Leistung"
       },
       "battery_soc_strategy": {
-        "name": "Akku Ladeziel-Strategie",
+        "name": "Akku Ladeziel Strategie",
         "state": {
           "current_soc": "Aktueller Ladestand",
           "constant": "Konstant",
@@ -279,7 +279,7 @@
         "name": "Akku Kalibrierung Vorlauf"
       },
       "battery_calibration_soc_threshold": {
-        "name": "Akku Kalibrierung Schwelle für vorzeitigen Start"
+        "name": "Akku Kalibrierung Startschwelle"
       },
       "battery_calibration_charge_power": {
         "name": "Akku Kalibrierung Ladeleistung"
@@ -288,7 +288,10 @@
         "name": "Akku Kalibrierung Entladeleistung"
       },
       "battery_status_bits": {
-        "name": "Akku Status-Bits",
+        "name": "Akku Statuscode",
+        "state": {
+          "0": "Keine Meldung"
+        },
         "state_attributes": {
           "flags": {
             "name": "Gesetzte Bits"
@@ -296,7 +299,10 @@
         }
       },
       "battery_status": {
-        "name": "Akku Status",
+        "name": "Akku Status (Wechselrichter)",
+        "state": {
+          "0": "Keine Meldung"
+        },
         "state_attributes": {
           "flags": {
             "name": "Gesetzte Bits"
@@ -304,7 +310,10 @@
         }
       },
       "battery_status_extra": {
-        "name": "Akku Zusatzstatus",
+        "name": "Akku Status (BMS)",
+        "state": {
+          "0": "Keine Meldung"
+        },
         "state_attributes": {
           "flags": {
             "name": "Gesetzte Bits"
@@ -326,18 +335,18 @@
         "name": "Akku Erhaltungsladung Schwelle"
       },
       "battery_soc_target_setpoint": {
-        "name": "Akku Ladeziel-Vorgabe"
+        "name": "Akku Ladeziel Vorgabe"
       },
       "battery_maintenance_charge_power": {
         "name": "Akku Erhaltungsladung Leistung"
       },
       "battery_max_discharge_power": {
-        "name": "Akku maximale Entladeleistung ins Haus"
+        "name": "Akku max. Entladeleistung ins Haus"
       }
     },
     "select": {
       "battery_soc_strategy": {
-        "name": "Akku Ladeziel-Strategie",
+        "name": "Akku Ladeziel Strategie",
         "state": {
           "current_soc": "Aktueller Ladestand",
           "constant": "Konstant",

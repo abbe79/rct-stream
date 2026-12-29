@@ -269,6 +269,29 @@ async def test_next_battery_calibration(hass: HomeAssistant, hub) -> None:
     assert state(hass, "battery_next_calibration").state == "unknown"
 
 
+async def test_renamed_entity_keeps_its_id(hass: HomeAssistant, entry) -> None:
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{SERIAL}_battery_calibration_soc_threshold",
+        config_entry=entry,
+        suggested_object_id="inverter_battery_calibration_early_start_threshold",
+        original_name="Battery calibration early start threshold",
+    )
+
+    async def idle(self):
+        await asyncio.Event().wait()
+
+    with patch("custom_components.rct_stream.client.RctClient.run", idle):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        renamed = registry.async_get(old.entity_id)
+        assert renamed.id == old.id
+        assert renamed.entity_id == "sensor.inverter_battery_calibration_early_start_threshold"
+        assert renamed.original_name == "Battery calibration start threshold"
+
+
 async def test_battery_status_flags(hass: HomeAssistant, hub, entry) -> None:
     registry = er.async_get(hass)
     entity_ids = {
