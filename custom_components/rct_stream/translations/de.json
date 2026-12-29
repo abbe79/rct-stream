@@ -365,11 +365,11 @@
     },
     "inverter_plant_master": {
       "title": "{name} ist der Master einer Anlage mit mehreren Wechselrichtern",
-      "description": "{name} meldet, dass weitere Wechselrichter als Slaves mit ihm verbunden sind (Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte mehrerer Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt derzeit nur einen einzelnen Wechselrichter pro Verbindung. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
+      "description": "{name} meldet, dass weitere Wechselrichter als Slaves mit ihm verbunden sind (Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte mehrerer Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter, keine Anlagen mit mehreren. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
     },
     "inverter_plant_slave": {
-      "title": "{name} ist der Slave einer Anlage mit mehreren Wechselrichtern",
-      "description": "{name} meldet, dass er mit einem Master-Wechselrichter verbunden ist (Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte mehrerer Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt derzeit nur einen einzelnen Wechselrichter pro Verbindung. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
+      "title": "{name} ist ein Slave einer Anlage mit mehreren Wechselrichtern",
+      "description": "{name} meldet, dass er mit einem Master-Wechselrichter verbunden ist (Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte mehrerer Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter, keine Anlagen mit mehreren. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
     }
   },
   "options": {
@@ -380,7 +380,7 @@
           "allow_write": "Schreibzugriff erlauben"
         },
         "data_description": {
-          "allow_write": "Stellt Entitäten bereit, mit denen sich verschiedene Akku-Einstellungen ändern lassen (Ladestandsgrenzen, Erhaltungsladung, Ladestrategie und maximale Entladeleistung). Die Änderungen werden nur im Arbeitsspeicher (RAM) des Wechselrichters gespeichert. Nach einem Neustart gelten wieder die gespeicherten Einstellungen des Wechselrichters. Auch die RCT Power App kann diese Werte überschreiben."
+          "allow_write": "Stellt Entitäten bereit, mit denen sich verschiedene Akku-Einstellungen ändern lassen (Ladestandsgrenzen, Erhaltungsladung, Ladestrategie und maximale Entladeleistung). Die Änderungen werden nur im Arbeitsspeicher (RAM) des Wechselrichters gespeichert. Nach einem Neustart gelten wieder die gespeicherten Einstellungen des Wechselrichters. Auch die RCT-Power-App kann diese Werte überschreiben."
         }
       }
     }
@@ -396,7 +396,7 @@
       "message": "Keine Verbindung zum Wechselrichter. Der Wert wurde nicht geschrieben."
     },
     "write_limit_unknown": {
-      "message": "Eine abhängige Einstellung konnte nicht vom Wechselrichter gelesen werden. Bitte gleich noch einmal versuchen."
+      "message": "Eine abhängige Einstellung konnte nicht vom Wechselrichter gelesen werden. Der Wert wurde nicht geschrieben. Bitte versuche es gleich noch einmal."
     },
     "write_not_finite": {
       "message": "Der Wert muss eine gültige Zahl sein."

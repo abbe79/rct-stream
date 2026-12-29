@@ -16,11 +16,11 @@
       }
     },
     "error": {
-      "cannot_connect": "Cannot connect to the inverter or it did not send its serial number",
+      "cannot_connect": "Cannot connect to the inverter, or it did not send its serial number.",
       "multiple_inverters": "The stream of this inverter also carries the serial number of another inverter (e.g. a master/slave plant), so it is unclear which one answers. This integration supports one inverter per connection only. Try again; if the error persists, please open an issue in the repository."
     },
     "abort": {
-      "already_configured": "This inverter is already configured"
+      "already_configured": "This inverter is already configured."
     }
   },
   "entity": {
@@ -73,7 +73,7 @@
         "name": "Battery energy discharged"
       },
       "house_energy": {
-        "name": "House consumption energy"
+        "name": "House consumption total"
       },
       "battery_temperature": {
         "name": "Battery temperature"
@@ -85,7 +85,7 @@
         "name": "Battery cycles"
       },
       "battery_next_calibration": {
-        "name": "Next battery calibration"
+        "name": "Battery calibration date"
       },
       "battery_calibration_interval": {
         "name": "Battery calibration interval"
@@ -106,13 +106,13 @@
         "name": "House consumption L3"
       },
       "inverter_energy": {
-        "name": "AC energy"
+        "name": "AC energy total"
       },
       "grid_energy_import": {
-        "name": "Grid import"
+        "name": "Grid import total"
       },
       "grid_energy_export": {
-        "name": "Grid export"
+        "name": "Grid export total"
       },
       "pv_energy_a_today": {
         "name": "PV energy string A today"
@@ -130,10 +130,10 @@
         "name": "Battery current"
       },
       "battery_max_charge_current": {
-        "name": "Battery max. charge current"
+        "name": "Battery charge current max."
       },
       "battery_max_discharge_current": {
-        "name": "Battery max. discharge current"
+        "name": "Battery discharge current max."
       },
       "pv_voltage_a": {
         "name": "PV voltage string A"
@@ -211,13 +211,13 @@
         "name": "Power reduction"
       },
       "battery_soc_target": {
-        "name": "Battery target state of charge"
+        "name": "Battery charge target"
       },
       "battery_soc_min": {
-        "name": "Battery minimum state of charge"
+        "name": "Battery state of charge min."
       },
       "battery_soc_max": {
-        "name": "Battery maximum state of charge"
+        "name": "Battery state of charge max."
       },
       "battery_efficiency": {
         "name": "Battery efficiency"
@@ -235,7 +235,7 @@
         "name": "Battery cell temperature max."
       },
       "battery_capacity_measured": {
-        "name": "Battery measured capacity"
+        "name": "Battery capacity (measured)"
       },
       "insulation_resistance": {
         "name": "Insulation resistance"
@@ -247,16 +247,16 @@
         "name": "Battery module {index} cell voltage spread"
       },
       "battery_soc_target_low": {
-        "name": "Battery lower state of charge target"
+        "name": "Battery charge target low"
       },
       "battery_soc_target_high": {
-        "name": "Battery upper state of charge target"
+        "name": "Battery charge target high"
       },
       "battery_soc_target_setpoint": {
-        "name": "Battery state of charge target setpoint"
+        "name": "Battery charge target setpoint"
       },
       "battery_soc_min_island": {
-        "name": "Battery min. state of charge (island)"
+        "name": "Battery state of charge min. (island)"
       },
       "battery_maintenance_charge_soc": {
         "name": "Battery maintenance charge threshold"
@@ -265,7 +265,7 @@
         "name": "Battery maintenance charge power"
       },
       "battery_soc_strategy": {
-        "name": "Battery state of charge strategy",
+        "name": "Battery charge target strategy",
         "state": {
           "current_soc": "Current state of charge",
           "constant": "Constant",
@@ -276,7 +276,7 @@
         }
       },
       "battery_calibration_days_in_advance": {
-        "name": "Battery calibration days in advance"
+        "name": "Battery calibration lead time"
       },
       "battery_calibration_soc_threshold": {
         "name": "Battery calibration start threshold"
@@ -294,7 +294,7 @@
         },
         "state_attributes": {
           "flags": {
-            "name": "Flags"
+            "name": "Active status bits"
           }
         }
       },
@@ -305,7 +305,7 @@
         },
         "state_attributes": {
           "flags": {
-            "name": "Flags"
+            "name": "Active status bits"
           }
         }
       },
@@ -316,37 +316,37 @@
         },
         "state_attributes": {
           "flags": {
-            "name": "Flags"
+            "name": "Active status bits"
           }
         }
       }
     },
     "number": {
       "battery_soc_min": {
-        "name": "Battery minimum state of charge"
+        "name": "Battery state of charge min."
       },
       "battery_soc_max": {
-        "name": "Battery maximum state of charge"
+        "name": "Battery state of charge max."
       },
       "battery_soc_min_island": {
-        "name": "Battery min. state of charge (island)"
+        "name": "Battery state of charge min. (island)"
       },
       "battery_maintenance_charge_soc": {
         "name": "Battery maintenance charge threshold"
       },
       "battery_soc_target_setpoint": {
-        "name": "Battery state of charge target setpoint"
+        "name": "Battery charge target setpoint"
       },
       "battery_maintenance_charge_power": {
         "name": "Battery maintenance charge power"
       },
       "battery_max_discharge_power": {
-        "name": "Battery max. discharge power to house"
+        "name": "Battery discharge power max. (house)"
       }
     },
     "select": {
       "battery_soc_strategy": {
-        "name": "Battery state of charge strategy",
+        "name": "Battery charge target strategy",
         "state": {
           "current_soc": "Current state of charge",
           "constant": "Constant",
@@ -360,16 +360,16 @@
   },
   "issues": {
     "foreign_inverter": {
-      "title": "Responses of another inverter on {name}",
-      "description": "The connection to {name} also carries responses of another inverter (e.g. a second inverter of a master/slave plant). Responses carry no sender, so values of both inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports one inverter per connection only. If you have such a plant and would like to help, please open an issue in the repository."
+      "title": "Responses from another inverter on {name}",
+      "description": "The connection to {name} also carries responses from another inverter (e.g. a second inverter of a master/slave plant). Responses do not name their sender, so values of both inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports one inverter per connection only. If you have such a plant and would like to help, please open an issue in the repository."
     },
     "inverter_plant_master": {
       "title": "{name} is the master of a plant with several inverters",
-      "description": "{name} reports that further inverters are connected to it as slaves (master/slave plant). Responses carry no sender, so values of several inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports a single inverter only. If you have such a plant and would like to help, please open an issue in the repository."
+      "description": "{name} reports that further inverters are connected to it as slaves (master/slave plant). Responses do not name their sender, so values of several inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports a single inverter only, not plants with several. If you have such a plant and would like to help, please open an issue in the repository."
     },
     "inverter_plant_slave": {
       "title": "{name} is a slave of a plant with several inverters",
-      "description": "{name} reports that it is connected to a master inverter (master/slave plant). Responses carry no sender, so values of several inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports a single inverter only. If you have such a plant and would like to help, please open an issue in the repository."
+      "description": "{name} reports that it is connected to a master inverter (master/slave plant). Responses do not name their sender, so values of several inverters may be mixed up: power, state of charge and energy counters can be wrong.\n\nThis integration supports a single inverter only, not plants with several. If you have such a plant and would like to help, please open an issue in the repository."
     }
   },
   "options": {
@@ -387,19 +387,19 @@
   },
   "exceptions": {
     "write_plant": {
-      "message": "Writing is disabled: responses of another inverter showed up on this connection."
+      "message": "Writing is disabled: responses from another inverter were received on this connection."
     },
     "write_plant_unknown": {
-      "message": "It is not known yet whether the inverter is part of a plant with several inverters, the value was not written. Try again in a moment."
+      "message": "It is not known yet whether the inverter is part of a plant with several inverters. The value was not written. Please try again in a moment."
     },
     "write_not_connected": {
-      "message": "Not connected to the inverter, the value was not written."
+      "message": "Not connected to the inverter. The value was not written."
     },
     "write_limit_unknown": {
-      "message": "A related setting could not be read from the inverter. Try again in a moment."
+      "message": "A related setting could not be read from the inverter. The value was not written. Please try again in a moment."
     },
     "write_not_finite": {
-      "message": "The value must be a number."
+      "message": "The value must be a valid number."
     },
     "write_must_be_below": {
       "message": "The value must be below {limit}."
@@ -408,10 +408,10 @@
       "message": "The value must be above {limit}."
     },
     "write_must_be_at_most": {
-      "message": "The value must not be above {limit}."
+      "message": "The value must be at most {limit}."
     },
     "write_must_be_at_least": {
-      "message": "The value must not be below {limit}."
+      "message": "The value must be at least {limit}."
     },
     "write_strategy_not_selectable": {
       "message": "The strategy \"{option}\" cannot be chosen here."
