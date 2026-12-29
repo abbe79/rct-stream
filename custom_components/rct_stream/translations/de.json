@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Mit dem Wechselrichter verbinden",
-        "description": "Der Wechselrichter muss im lokalen Netz erreichbar sein (TCP-Port standardmäßig 8899).",
+        "description": "Der Wechselrichter muss im lokalen Netzwerk erreichbar sein (standardmäßig über TCP-Port 8899).",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -11,16 +11,16 @@
         },
         "data_description": {
           "host": "IP-Adresse oder Hostname des Wechselrichters",
-          "name": "Name des Geräts, bestimmt auch die Entity-IDs"
+          "name": "Gerätename, der auch für die Entity-IDs verwendet wird"
         }
       }
     },
     "error": {
-      "cannot_connect": "Keine Verbindung zum Wechselrichter oder keine Seriennummer erhalten",
-      "multiple_inverters": "Die Verbindung zu diesem Wechselrichter liefert auch die Seriennummer eines anderen Wechselrichters (z. B. Master/Slave-Anlage), daher ist unklar, welcher antwortet. Diese Integration unterstützt nur einen Wechselrichter pro Verbindung. Versuche es erneut; bleibt der Fehler, eröffne bitte ein Issue im Repository."
+      "cannot_connect": "Verbindung zum Wechselrichter fehlgeschlagen oder keine Seriennummer empfangen.",
+      "multiple_inverters": "Über diese Verbindung wird auch die Seriennummer eines weiteren Wechselrichters übertragen (z. B. bei einer Master/Slave-Anlage). Daher kann nicht eindeutig zugeordnet werden, welcher Wechselrichter antwortet. Diese Integration unterstützt nur einen Wechselrichter pro Verbindung. Bitte versuche es erneut. Besteht das Problem weiterhin, erstelle bitte ein Issue im Repository."
     },
     "abort": {
-      "already_configured": "Dieser Wechselrichter ist bereits eingerichtet"
+      "already_configured": "Dieser Wechselrichter ist bereits eingerichtet."
     }
   },
   "entity": {
@@ -85,7 +85,7 @@
         "name": "Akku Zyklen"
       },
       "battery_next_calibration": {
-        "name": "Akku nächste Kalibrierung"
+        "name": "Akku Kalibrierung Termin"
       },
       "battery_calibration_interval": {
         "name": "Akku Kalibrierung Intervall"
@@ -109,10 +109,10 @@
         "name": "AC-Ertrag gesamt"
       },
       "grid_energy_import": {
-        "name": "Netzbezug"
+        "name": "Netzbezug gesamt"
       },
       "grid_energy_export": {
-        "name": "Netzeinspeisung"
+        "name": "Netzeinspeisung gesamt"
       },
       "pv_energy_a_today": {
         "name": "PV-Ertrag String 1 heute"
@@ -130,10 +130,10 @@
         "name": "Akku Strom"
       },
       "battery_max_charge_current": {
-        "name": "Akku max. Ladestrom"
+        "name": "Akku Ladestrom max."
       },
       "battery_max_discharge_current": {
-        "name": "Akku max. Entladestrom"
+        "name": "Akku Entladestrom max."
       },
       "pv_voltage_a": {
         "name": "PV-Spannung String 1"
@@ -214,10 +214,10 @@
         "name": "Akku Ladeziel"
       },
       "battery_soc_min": {
-        "name": "Akku Mindest-Ladestand"
+        "name": "Akku Ladestand min."
       },
       "battery_soc_max": {
-        "name": "Akku Maximal-Ladestand"
+        "name": "Akku Ladestand max."
       },
       "battery_efficiency": {
         "name": "Akku Wirkungsgrad"
@@ -256,7 +256,7 @@
         "name": "Akku Ladeziel Vorgabe"
       },
       "battery_soc_min_island": {
-        "name": "Akku Mindest-Ladestand Inselbetrieb"
+        "name": "Akku Ladestand min. (Insel)"
       },
       "battery_maintenance_charge_soc": {
         "name": "Akku Erhaltungsladung Schwelle"
@@ -294,7 +294,7 @@
         },
         "state_attributes": {
           "flags": {
-            "name": "Gesetzte Bits"
+            "name": "Aktive Statusbits"
           }
         }
       },
@@ -305,7 +305,7 @@
         },
         "state_attributes": {
           "flags": {
-            "name": "Gesetzte Bits"
+            "name": "Aktive Statusbits"
           }
         }
       },
@@ -316,20 +316,20 @@
         },
         "state_attributes": {
           "flags": {
-            "name": "Gesetzte Bits"
+            "name": "Aktive Statusbits"
           }
         }
       }
     },
     "number": {
       "battery_soc_min": {
-        "name": "Akku Mindest-Ladestand"
+        "name": "Akku Ladestand min."
       },
       "battery_soc_max": {
-        "name": "Akku Maximal-Ladestand"
+        "name": "Akku Ladestand max."
       },
       "battery_soc_min_island": {
-        "name": "Akku Mindest-Ladestand Inselbetrieb"
+        "name": "Akku Ladestand min. (Insel)"
       },
       "battery_maintenance_charge_soc": {
         "name": "Akku Erhaltungsladung Schwelle"
@@ -341,7 +341,7 @@
         "name": "Akku Erhaltungsladung Leistung"
       },
       "battery_max_discharge_power": {
-        "name": "Akku max. Entladeleistung ins Haus"
+        "name": "Akku Entladeleistung max. (Haus)"
       }
     },
     "select": {
@@ -360,16 +360,16 @@
   },
   "issues": {
     "foreign_inverter": {
-      "title": "Antworten eines anderen Wechselrichters bei {name}",
-      "description": "Über die Verbindung zu {name} kommen auch Antworten eines anderen Wechselrichters (z. B. eines zweiten Geräts einer Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte beider Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen Wechselrichter pro Verbindung. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
+      "title": "Antworten eines fremden Wechselrichters bei {name}",
+      "description": "Über die Verbindung zu {name} werden auch Antworten eines anderen Wechselrichters empfangen (z. B. von einem zweiten Gerät in einer Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte beider Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt nur einen Wechselrichter pro Verbindung. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
     },
     "inverter_plant_master": {
-      "title": "{name} ist Master einer Anlage mit mehreren Wechselrichtern",
-      "description": "{name} meldet, dass weitere Wechselrichter als Slaves an ihm hängen (Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte mehrerer Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
+      "title": "{name} ist der Master einer Anlage mit mehreren Wechselrichtern",
+      "description": "{name} meldet, dass weitere Wechselrichter als Slaves mit ihm verbunden sind (Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte mehrerer Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt derzeit nur einen einzelnen Wechselrichter pro Verbindung. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
     },
     "inverter_plant_slave": {
-      "title": "{name} ist Slave einer Anlage mit mehreren Wechselrichtern",
-      "description": "{name} meldet, dass er an einem Master-Wechselrichter hängt (Master/Slave-Anlage). Antworten tragen keinen Absender, deshalb können sich die Werte mehrerer Geräte vermischen: Leistung, Ladestand und Energiezähler können falsch sein.\n\nDiese Integration unterstützt nur einen einzelnen Wechselrichter. Wenn du so eine Anlage hast und helfen möchtest, eröffne bitte ein Issue im Repository."
+      "title": "{name} ist der Slave einer Anlage mit mehreren Wechselrichtern",
+      "description": "{name} meldet, dass er mit einem Master-Wechselrichter verbunden ist (Master/Slave-Anlage). Da die Antworten keinen Absender enthalten, können die Werte mehrerer Geräte miteinander vermischt werden. Dadurch können Leistungswerte, Akku-Ladestand und Energiezähler falsch sein.\n\nDiese Integration unterstützt derzeit nur einen einzelnen Wechselrichter pro Verbindung. Wenn du eine solche Anlage betreibst und bei der Verbesserung der Integration helfen möchtest, erstelle bitte ein Issue im Repository."
     }
   },
   "options": {
@@ -380,41 +380,41 @@
           "allow_write": "Schreibzugriff erlauben"
         },
         "data_description": {
-          "allow_write": "Bietet Entitäten an, die einige Akku-Einstellungen ändern (Ladestand-Grenzen, Erhaltungsladung, Strategie, maximale Entladeleistung). Änderungen liegen nur im RAM des Wechselrichters: Nach einem Neustart des Wechselrichters gelten wieder seine gespeicherten Einstellungen. Die RCT-Power-App kann sie überschreiben."
+          "allow_write": "Stellt Entitäten bereit, mit denen sich verschiedene Akku-Einstellungen ändern lassen (Ladestandsgrenzen, Erhaltungsladung, Ladestrategie und maximale Entladeleistung). Die Änderungen werden nur im Arbeitsspeicher (RAM) des Wechselrichters gespeichert. Nach einem Neustart gelten wieder die gespeicherten Einstellungen des Wechselrichters. Auch die RCT Power App kann diese Werte überschreiben."
         }
       }
     }
   },
   "exceptions": {
     "write_plant": {
-      "message": "Schreiben ist gesperrt: Auf dieser Verbindung sind Antworten eines anderen Wechselrichters aufgetaucht."
+      "message": "Schreibzugriff gesperrt: Über diese Verbindung wurden Antworten eines weiteren Wechselrichters empfangen."
     },
     "write_plant_unknown": {
-      "message": "Es ist noch nicht bekannt, ob der Wechselrichter zu einer Anlage mit mehreren Wechselrichtern gehört. Der Wert wurde nicht geschrieben. Bitte gleich noch einmal versuchen."
+      "message": "Es ist noch nicht bekannt, ob der Wechselrichter Teil einer Anlage mit mehreren Wechselrichtern ist. Der Wert wurde daher nicht geschrieben. Bitte versuche es gleich noch einmal."
     },
     "write_not_connected": {
-      "message": "Keine Verbindung zum Wechselrichter, der Wert wurde nicht geschrieben."
+      "message": "Keine Verbindung zum Wechselrichter. Der Wert wurde nicht geschrieben."
     },
     "write_limit_unknown": {
       "message": "Eine abhängige Einstellung konnte nicht vom Wechselrichter gelesen werden. Bitte gleich noch einmal versuchen."
     },
     "write_not_finite": {
-      "message": "Der Wert muss eine Zahl sein."
+      "message": "Der Wert muss eine gültige Zahl sein."
     },
     "write_must_be_below": {
-      "message": "Der Wert muss unter {limit} liegen."
+      "message": "Der Wert muss kleiner als {limit} sein."
     },
     "write_must_be_above": {
-      "message": "Der Wert muss über {limit} liegen."
+      "message": "Der Wert muss größer als {limit} sein."
     },
     "write_must_be_at_most": {
-      "message": "Der Wert darf nicht über {limit} liegen."
+      "message": "Der Wert darf höchstens {limit} betragen."
     },
     "write_must_be_at_least": {
-      "message": "Der Wert darf nicht unter {limit} liegen."
+      "message": "Der Wert muss mindestens {limit} betragen."
     },
     "write_strategy_not_selectable": {
-      "message": "Die Strategie „{option}“ kann hier nicht gewählt werden."
+      "message": "Die Strategie „{option}“ kann hier nicht ausgewählt werden."
     }
   }
 }
