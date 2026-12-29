@@ -43,12 +43,13 @@ minimum and the maintenance charge from the grid), state of charge strategy, eff
 capacity, cycles per battery module, calibration settings (interval, days in advance, early start
 threshold, charge and discharge power), the voltage spread of the cells per battery module (with voltage
 and temperature of all 24 cells as attributes), battery status words (raw value, with the names of the
-set bits as attribute; the names are not official RCT names) and binary sensors for calibration, battery
-full, battery empty and balancing taken from them, insulation resistance, heat sink temperatures, raw
-fault bits, the values an energy manager such as evcc sets (power reduction, external battery target
-power), and island mode (binary sensor, taken from bit 0 of `prim_sm.island_flag`; not yet verified in
-real island operation, so the raw value is an attribute). Enable them in the UI: the integration reloads
-and from then on requests those values too. Only values of enabled entities are requested.
+set bits as attribute; the names are not official RCT names; 0 is shown as "Nothing reported") and
+binary sensors for calibration, battery full, battery empty and balancing taken from them, insulation
+resistance, heat sink temperatures, raw fault bits, the values an energy manager such as evcc sets
+(power reduction, external battery target power), and island mode (binary sensor, taken from bit 0 of
+`prim_sm.island_flag`; not yet verified in real island operation, so the raw value is an attribute).
+Enable them in the UI: the integration reloads and from then on requests those values too. Only values
+of enabled entities are requested.
 
 **Last event** (disabled by default) shows the latest fault or reset in the inverter's event log in plain
 text, with number, start and end as attributes. Changed settings, which the log holds too, are left out:

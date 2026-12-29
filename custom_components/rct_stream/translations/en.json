@@ -193,7 +193,7 @@
         "name": "Grid import today"
       },
       "grid_energy_export_today": {
-        "name": "Grid feed-in today"
+        "name": "Grid export today"
       },
       "grid_power_l1": {
         "name": "Grid power L1"
@@ -223,16 +223,16 @@
         "name": "Battery efficiency"
       },
       "battery_cell_voltage_min": {
-        "name": "Battery lowest cell voltage"
+        "name": "Battery cell voltage min."
       },
       "battery_cell_voltage_max": {
-        "name": "Battery highest cell voltage"
+        "name": "Battery cell voltage max."
       },
       "battery_cell_temperature_min": {
-        "name": "Battery lowest cell temperature"
+        "name": "Battery cell temperature min."
       },
       "battery_cell_temperature_max": {
-        "name": "Battery highest cell temperature"
+        "name": "Battery cell temperature max."
       },
       "battery_capacity_measured": {
         "name": "Battery measured capacity"
@@ -256,7 +256,7 @@
         "name": "Battery state of charge target setpoint"
       },
       "battery_soc_min_island": {
-        "name": "Battery minimum state of charge (island)"
+        "name": "Battery min. state of charge (island)"
       },
       "battery_maintenance_charge_soc": {
         "name": "Battery maintenance charge threshold"
@@ -279,7 +279,7 @@
         "name": "Battery calibration days in advance"
       },
       "battery_calibration_soc_threshold": {
-        "name": "Battery calibration early start threshold"
+        "name": "Battery calibration start threshold"
       },
       "battery_calibration_charge_power": {
         "name": "Battery calibration charge power"
@@ -288,7 +288,10 @@
         "name": "Battery calibration discharge power"
       },
       "battery_status_bits": {
-        "name": "Battery status bits",
+        "name": "Battery status code",
+        "state": {
+          "0": "Nothing reported"
+        },
         "state_attributes": {
           "flags": {
             "name": "Flags"
@@ -296,7 +299,10 @@
         }
       },
       "battery_status": {
-        "name": "Battery status",
+        "name": "Battery status (inverter)",
+        "state": {
+          "0": "Nothing reported"
+        },
         "state_attributes": {
           "flags": {
             "name": "Flags"
@@ -304,7 +310,10 @@
         }
       },
       "battery_status_extra": {
-        "name": "Battery extra status",
+        "name": "Battery status (BMS)",
+        "state": {
+          "0": "Nothing reported"
+        },
         "state_attributes": {
           "flags": {
             "name": "Flags"
@@ -320,7 +329,7 @@
         "name": "Battery maximum state of charge"
       },
       "battery_soc_min_island": {
-        "name": "Battery minimum state of charge island mode"
+        "name": "Battery min. state of charge (island)"
       },
       "battery_maintenance_charge_soc": {
         "name": "Battery maintenance charge threshold"
@@ -332,7 +341,7 @@
         "name": "Battery maintenance charge power"
       },
       "battery_max_discharge_power": {
-        "name": "Battery maximum discharge power to the house"
+        "name": "Battery max. discharge power to house"
       }
     },
     "select": {
