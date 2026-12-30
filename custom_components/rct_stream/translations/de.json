@@ -398,6 +398,12 @@
     "write_limit_unknown": {
       "message": "Eine abhängige Einstellung konnte nicht vom Wechselrichter gelesen werden. Der Wert wurde nicht geschrieben. Bitte versuche es gleich noch einmal."
     },
+    "write_not_applied": {
+      "message": "Der Wechselrichter hat den Wert nicht übernommen: Geschrieben wurde {wanted}, er meldet aber {actual}."
+    },
+    "write_unconfirmed": {
+      "message": "Der Wechselrichter hat den Wert nicht bestätigt. Es ist nicht bekannt, ob er übernommen wurde. Bitte prüfe die Einstellung gleich noch einmal."
+    },
     "write_not_finite": {
       "message": "Der Wert muss eine gültige Zahl sein."
     },

@@ -157,7 +157,10 @@ class RctNumber(RctEntity, NumberEntity):
                         translation_placeholders={"limit": f"{limit:g}"},
                     )
             # also written if it equals the shown value: that one may be minutes old, and changed in the app meanwhile
-            await self.hub.async_write(description.objects[0], float(value) / description.scale)
+            await self.hub.async_write(description.objects[0], float(value) / description.scale, self._show)
+
+    def _show(self, raw: float) -> str:
+        return f"{raw * self.entity_description.scale:g} {self.entity_description.native_unit_of_measurement}"
 
     @staticmethod
     def _scale_of(obj: str) -> float:

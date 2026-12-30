@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import struct
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -89,6 +90,16 @@ SETTINGS = {
 }
 
 
+def applying(hub) -> AsyncMock:
+    """The inverter applies a write: from then on it reports the new value, as a 32 bit float."""
+
+    async def write(name, value):
+        values = SETTINGS | {name: struct.unpack(">f", struct.pack(">f", value))[0]}
+        hub.client.read = AsyncMock(side_effect=lambda names: feed(hub, **{n: values[n] for n in names}))
+
+    return AsyncMock(side_effect=write)
+
+
 def test_only_volatile_settings_can_be_written() -> None:
     for name in (
         "com_service",
@@ -148,7 +159,7 @@ async def test_number_writes_the_raw_value(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     soc_min = entity_id(hass, "number", "battery_soc_min")
     assert hass.states.get(soc_min).state == "20.0"
-    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
+    with answering(hub, SETTINGS), patch(WRITE, applying(hub)) as write:
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 30}, blocking=True)
         write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
         # the shown value may be outdated (changed in the app meanwhile), so setting it again is written too
@@ -163,7 +174,7 @@ async def test_max_discharge_power(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     power = entity_id(hass, "number", "battery_max_discharge_power")
     assert hass.states.get(power).state == "10000.0"
-    with patch(WRITE, AsyncMock()) as write:
+    with patch(WRITE, applying(hub)) as write:
         await hass.services.async_call("number", "set_value", {"entity_id": power, "value": 3000}, blocking=True)
     write.assert_awaited_once_with(MAX_LOAD_DISCHARGE_POWER, 3000.0)
 
@@ -303,7 +314,7 @@ async def test_number_limits_without_earlier_values(hass: HomeAssistant) -> None
     await hass.async_block_till_done()
     assert "power_mng.soc_max" not in hub.last_values
     soc_min = entity_id(hass, "number", "battery_soc_min")
-    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
+    with answering(hub, SETTINGS), patch(WRITE, applying(hub)) as write:
         await hass.services.async_call("number", "set_value", {"entity_id": soc_min, "value": 30}, blocking=True)
     write.assert_awaited_once_with("power_mng.soc_min", pytest.approx(0.3))
 
@@ -343,7 +354,7 @@ async def test_select_strategy(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     select = entity_id(hass, "select", "battery_soc_strategy")
     assert hass.states.get(select).state == "internal"
-    with patch(WRITE, AsyncMock()) as write:
+    with patch(WRITE, applying(hub)) as write:
         await hass.services.async_call(
             "select", "select_option", {"entity_id": select, "option": "constant"}, blocking=True
         )
@@ -398,7 +409,7 @@ async def test_write_asks_for_an_unknown_plant_state(
     with (
         answering(hub, answer) as read_names,
         patch("custom_components.rct_stream.hub.FRESH_READ_TIMEOUT", 0.05),
-        patch(WRITE, AsyncMock()) as write,
+        patch(WRITE, applying(hub)) as write,
         raises as err,
     ):
         await hass.services.async_call("number", "set_value", power, blocking=True)
@@ -425,7 +436,7 @@ async def test_no_write_after_the_plant_state_became_unknown(hass: HomeAssistant
     assert err.value.translation_key == "write_plant_unknown"
     write.assert_not_awaited()
     # back to a known state: writes work again
-    with answering(hub, STANDALONE), patch(WRITE, AsyncMock()) as write:
+    with answering(hub, STANDALONE), patch(WRITE, applying(hub)) as write:
         await hass.services.async_call("number", "set_value", power, blocking=True)
     write.assert_awaited_once()
 
@@ -449,8 +460,91 @@ async def test_target_may_equal_its_limits(hass: HomeAssistant, key: str, value:
     hub = await setup(hass, make_entry(hass, True))
     feed(hub, **SETTINGS)
     await hass.async_block_till_done()
-    with answering(hub, SETTINGS), patch(WRITE, AsyncMock()) as write:
+    with answering(hub, SETTINGS), patch(WRITE, applying(hub)) as write:
         await hass.services.async_call(
             "number", "set_value", {"entity_id": entity_id(hass, "number", key), "value": value}, blocking=True
         )
     write.assert_awaited_once_with("power_mng.soc_target_set", pytest.approx(value / 100))
+
+
+PAUSES = "custom_components.rct_stream.hub.WRITE_CHECK_PAUSES"
+
+
+async def change(hass: HomeAssistant, domain: str, key: str, value: float | str) -> None:
+    service, field = {"number": ("set_value", "value"), "select": ("select_option", "option")}[domain]
+    data = {"entity_id": entity_id(hass, domain, key), field: value}
+    await hass.services.async_call(domain, service, data, blocking=True)
+
+
+@pytest.mark.parametrize(
+    ("domain", "key", "value", "wanted", "actual"),
+    [
+        ("number", "battery_soc_max", 96, "96 %", "97 %"),  # one step apart
+        ("select", "battery_soc_strategy", "constant", "constant", "internal"),
+    ],
+)
+async def test_a_value_that_is_not_applied_raises(
+    hass: HomeAssistant, domain: str, key: str, value: float | str, wanted: str, actual: str
+) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    with (
+        answering(hub, SETTINGS),
+        patch(PAUSES, (0, 0)),
+        patch(WRITE, AsyncMock()) as write,
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await change(hass, domain, key, value)
+    assert err.value.translation_key == "write_not_applied"
+    assert err.value.translation_placeholders == {"wanted": wanted, "actual": actual}
+    write.assert_awaited_once()  # never written again on its own
+
+
+@pytest.mark.parametrize(
+    ("answers", "error"),
+    [
+        ([4, 4, 1], None),  # the old value at first, then the new one
+        ([4, None], "write_unconfirmed"),  # no answer
+        ([4, ConnectionError], "write_unconfirmed"),  # it may have been applied before the connection was lost
+    ],
+)
+async def test_late_and_missing_answers(hass: HomeAssistant, answers: list, error: str | None) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    feed(hub, **SETTINGS)
+    await hass.async_block_till_done()
+    remaining = iter(answers)
+
+    async def read(self, names):
+        if (answer := next(remaining)) is ConnectionError:
+            raise ConnectionError
+        if answer is not None:
+            feed(hub, **{names[0]: answer})
+
+    with (
+        patch(PAUSES, (0, 0, 0)),
+        patch("custom_components.rct_stream.hub.FRESH_READ_TIMEOUT", 0.05),
+        patch(WRITE, AsyncMock()),
+        patch(READ, read),
+        pytest.raises(HomeAssistantError) if error else contextlib.nullcontext() as err,
+    ):
+        await change(hass, "select", "battery_soc_strategy", "constant")
+    assert next(remaining, None) is None
+    if error:
+        assert err.value.translation_key == error
+
+
+async def test_parallel_strategies_do_not_look_like_failures(hass: HomeAssistant) -> None:
+    hub = await setup(hass, make_entry(hass, True))
+    inverter = dict(SETTINGS)
+    feed(hub, **inverter)
+    await hass.async_block_till_done()
+
+    async def write(self, name, value):
+        inverter[name] = value
+        await asyncio.sleep(0.01)
+
+    with answering(hub, inverter), patch(PAUSES, (0, 0)), patch(WRITE, write):
+        await asyncio.gather(
+            *(change(hass, "select", "battery_soc_strategy", option) for option in ("constant", "internal"))
+        )

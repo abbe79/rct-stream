@@ -20,7 +20,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
 from .client import RctClient
-from .const import DOMAIN, FRESH_READ_TIMEOUT, MANUFACTURER, PLANT_OBJECTS
+from .const import DOMAIN, FRESH_READ_TIMEOUT, MANUFACTURER, PLANT_OBJECTS, WRITE_CHECK_PAUSES
 from .device import hardware_revision, model_from_serial
 from .protocol import Value
 
@@ -155,8 +155,11 @@ class RctHub:
         if self.foreign_serials or self.plant_role:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_plant")
 
-    async def async_write(self, name: str, value: Any) -> None:
+    async def async_write(self, name: str, value: float, show: Callable[[Any], str]) -> None:
         """Write a volatile setting (see ``protocol.WRITABLE_OBJECTS``); the read back value updates the entities.
+
+        Raises if the inverter does not report the new value; ``show`` formats a raw value for that message.
+        Hold ``write_lock``: another write of the same setting meanwhile would look like a failure of this one.
 
         Refused while responses of another inverter show up in the stream: the write may reach the
         inverter that was asked, but the values the entities check it against may be someone else's.
@@ -169,6 +172,20 @@ class RctHub:
             await self.client.write(name, value)
         except (ConnectionError, OSError) as ex:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_not_connected") from ex
+        for pause in WRITE_CHECK_PAUSES:
+            await asyncio.sleep(pause)
+            try:
+                actual = (await self._async_read_now((name,), "write_unconfirmed"))[name]
+            except HomeAssistantError as ex:  # also if the connection was lost: the value may have been applied
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_unconfirmed") from ex
+            # the inverter keeps 32 bit floats, 0.2 comes back as 0.200000003
+            if math.isclose(actual, value, rel_tol=1e-4, abs_tol=1e-4):
+                return
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="write_not_applied",
+            translation_placeholders={"wanted": show(value), "actual": show(actual)},
+        )
 
     @callback
     def _handle_values(self, values: list[Value]) -> None:
