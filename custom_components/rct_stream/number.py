@@ -99,8 +99,7 @@ NUMBERS: tuple[RctNumberEntityDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
     ),
     # "Max. ins Last Batterie Entladeleistung" in the RCT Power app (an object unknown to rctclient, see
-    # protocol.EXTRA_OBJECTS): caps the battery power that covers the house load, e.g. so that a heat pump and
-    # an oven do not empty the battery within minutes
+    # protocol.EXTRA_OBJECTS). It did not limit the battery power in a load test, so the name promises no limit.
     RctNumberEntityDescription(
         key="battery_max_discharge_power",
         translation_key="battery_max_discharge_power",

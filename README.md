@@ -62,11 +62,14 @@ request for the log: while this sensor is enabled, the integration sends a write
 The integration changes no settings, unless you turn on **Allow write access** in the options of the
 integration. Then it adds a few battery settings as number and select entities: minimum and maximum
 state of charge, minimum state of charge in island mode, maintenance charge threshold and power, state
-of charge strategy, the target for the strategy "constant", and the maximum discharge power into the
-house load ("Max. ins Last Batterie Entladeleistung" in the RCT Power app). Use cases: keep the battery
-for the evening, stop the inverter from charging the battery to full in the morning, or let load peaks
-come from the grid instead of emptying the battery within minutes.
+of charge strategy, the target for the strategy "constant", and a discharge power setting (see below).
+Use cases: keep the battery for the evening, or stop the inverter from charging the battery to full in
+the morning.
 
+- **The discharge power setting is not a working limit as far as we know.** It is the app setting
+  "Max. ins Last Batterie Entladeleistung", which the manual shows but does not explain. In a load test
+  on a DC 10.0 the battery delivered more than 6 kW to the house with 3000 W set. Do not rely on it to
+  protect the battery or to let load peaks come from the grid.
 - Values are written to the inverter's RAM only, never to its flash. After a restart of the inverter
   its stored settings (those of the RCT Power app) apply again; the RCT Power app may also overwrite
   a value at any time.
