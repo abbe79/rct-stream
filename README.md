@@ -73,6 +73,9 @@ the morning.
 - Values are written to the inverter's RAM only, never to its flash. After a restart of the inverter
   its stored settings (those of the RCT Power app) apply again; the RCT Power app may also overwrite
   a value at any time.
+- Every written value is checked. If the inverter still reports another one after about 10 seconds, or does
+  not answer, the action fails with an error message. An automation stops there, unless the action has
+  `continue_on_error: true`.
 - Obvious mistakes are refused: the minimum must stay below the maximum and above the maintenance
   charge threshold. The strategy "external" cannot be chosen, the integration does not control the
   battery power.

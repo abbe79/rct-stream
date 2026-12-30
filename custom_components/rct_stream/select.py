@@ -70,4 +70,7 @@ class RctSocStrategySelect(RctEntity, SelectEntity):
             )
         # also written if it equals the shown option: that one may be minutes old, and changed in the app meanwhile
         value = next(number for number, name in SOC_STRATEGIES.items() if name == option)
-        await self.hub.async_write(self.entity_description.objects[0], value)
+        async with self.hub.write_lock:
+            await self.hub.async_write(
+                self.entity_description.objects[0], value, lambda raw: SOC_STRATEGIES.get(raw, str(raw))
+            )

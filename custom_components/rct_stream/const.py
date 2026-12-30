@@ -20,6 +20,8 @@ PROBE_LISTEN: Final = 2  # s
 READ_TIMEOUT: Final = 35  # s
 # how long a write waits for the fresh values of the settings it is checked against
 FRESH_READ_TIMEOUT: Final = 5  # s
+# After a write the inverter may report the old value for a moment: pauses before each read that checks it.
+WRITE_CHECK_PAUSES: Final = (0, 1, 2, 3, 4)  # s
 # Pause before reconnecting; do not hammer the inverter with connection attempts.
 RECONNECT_DELAY: Final = 10  # s
 MAX_RECONNECT_DELAY: Final = 60  # s

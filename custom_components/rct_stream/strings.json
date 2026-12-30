@@ -398,6 +398,12 @@
     "write_limit_unknown": {
       "message": "A related setting could not be read from the inverter. The value was not written. Please try again in a moment."
     },
+    "write_not_applied": {
+      "message": "The inverter did not apply the value: {wanted} was written, but it reports {actual}."
+    },
+    "write_unconfirmed": {
+      "message": "The inverter did not confirm the value. It is not known whether it was applied. Please check the setting in a moment."
+    },
     "write_not_finite": {
       "message": "The value must be a valid number."
     },
