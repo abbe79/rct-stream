@@ -31,14 +31,16 @@ CALIBRATION_DISCHARGE_POWER = "rct_stream.calibration_discharge_power"
 EXTRA_OBJECTS: dict[str, ObjectInfo] = {
     info.name: info
     for info in (
-        # "Max. ins Last Batterie Entladeleistung [W]" in the app: caps the battery power covering the house load
+        # "Max. ins Last Batterie Entladeleistung [W]" in the app. The name suggests a cap on the battery power
+        # covering the house load, but on a DC 10.0 the battery delivered over 6 kW with 3000 W set: effect unknown.
+        # Not p_rec_lim[0] either: that one caps the whole AC output, PV included.
         ObjectInfo(
             ObjectGroup.POWER_MNG,
             0x9AF45866,
             0,
             MAX_LOAD_DISCHARGE_POWER,
             DataType.FLOAT,
-            description="Max. battery discharge power to the house load",
+            description="Max. battery discharge power to the house load according to the app, effect unknown",
             unit="W",
         ),
         ObjectInfo(
